@@ -1,10 +1,60 @@
 <template>
   <div class="main-toolbar chrome-toolbar">
     <div class="toolbar-left">
+      <Toolbar
+        class="quick-actions chrome-toolbar-row chrome-toolbar-row-fit"
+        loop
+      >
+        <ToolbarButton
+          class="chrome-button is-text"
+          :aria-pressed="neumesVisible"
+          @click="$emit('toggle-neumes')"
+          >{{
+            $t(($) => $.menu.view.neumeSelector, { ns: 'menu' })
+          }}</ToolbarButton
+        >
+        <ToolbarButton
+          class="chrome-button is-text"
+          :aria-pressed="lyricsVisible"
+          @click="$emit('toggle-lyrics')"
+          >{{ $t(($) => $.menu.view.lyrics, { ns: 'menu' }) }}</ToolbarButton
+        >
+        <ToolbarSeparator />
+        <ToolbarButton
+          class="chrome-button is-text"
+          @click="$emit('import-pdf')"
+          ><PhFilePdf />{{
+            $t(($) => $.dialog.importPdf.title, { ns: 'dialog' })
+          }}</ToolbarButton
+        >
+        <AppTooltip
+          :tooltip="
+            commandTooltip(
+              $t(($) => $.menu.file.exportAsPdf, { ns: 'menu' }),
+              'E',
+            )
+          "
+        >
+          <ToolbarButton
+            class="chrome-button toolbar-icon"
+            :aria-label="$t(($) => $.menu.file.exportAsPdf, { ns: 'menu' })"
+            @click="$emit('export-pdf')"
+            ><PhExport
+          /></ToolbarButton>
+        </AppTooltip>
+      </Toolbar>
       <Toolbar class="row chrome-toolbar-row" loop>
         <div class="toolbar-leading-group">
           <div class="toolbar-leading-section">
-            <AppTooltip :tooltip="$t(($) => $.menu.file.new, { ns: 'menu' })">
+            <AppTooltip
+              :tooltip="
+                commandTooltip(
+                  $t(($) => $.menu.file.new, { ns: 'menu' }),
+                  'N',
+                  false,
+                )
+              "
+            >
               <ToolbarButton
                 variant="secondary"
                 class="chrome-button toolbar-icon"
@@ -13,7 +63,15 @@
                 <PhFilePlus weight="duotone" />
               </ToolbarButton>
             </AppTooltip>
-            <AppTooltip :tooltip="$t(($) => $.menu.file.open, { ns: 'menu' })">
+            <AppTooltip
+              :tooltip="
+                commandTooltip(
+                  $t(($) => $.menu.file.open, { ns: 'menu' }),
+                  'O',
+                  false,
+                )
+              "
+            >
               <ToolbarButton
                 variant="secondary"
                 class="chrome-button toolbar-icon"
@@ -22,7 +80,15 @@
                 <PhFolderOpen weight="duotone" />
               </ToolbarButton>
             </AppTooltip>
-            <AppTooltip :tooltip="$t(($) => $.menu.file.save, { ns: 'menu' })">
+            <AppTooltip
+              :tooltip="
+                commandTooltip(
+                  $t(($) => $.menu.file.save, { ns: 'menu' }),
+                  'S',
+                  false,
+                )
+              "
+            >
               <ToolbarButton
                 variant="secondary"
                 class="chrome-button toolbar-icon"
@@ -31,7 +97,15 @@
                 <PhFloppyDisk weight="duotone" />
               </ToolbarButton>
             </AppTooltip>
-            <AppTooltip :tooltip="$t(($) => $.menu.file.print, { ns: 'menu' })">
+            <AppTooltip
+              :tooltip="
+                commandTooltip(
+                  $t(($) => $.menu.file.print, { ns: 'menu' }),
+                  'P',
+                  false,
+                )
+              "
+            >
               <ToolbarButton
                 variant="secondary"
                 class="chrome-button toolbar-icon"
@@ -43,7 +117,15 @@
           </div>
           <ToolbarSeparator class="toolbar-leading-separator" />
           <div class="toolbar-leading-section toolbar-leading-section-right">
-            <AppTooltip :tooltip="$t(($) => $.menu.edit.cut, { ns: 'menu' })">
+            <AppTooltip
+              :tooltip="
+                commandTooltip(
+                  $t(($) => $.menu.edit.cut, { ns: 'menu' }),
+                  'X',
+                  true,
+                )
+              "
+            >
               <ToolbarButton
                 variant="secondary"
                 class="chrome-button toolbar-icon"
@@ -52,7 +134,15 @@
                 <PhScissors weight="duotone" />
               </ToolbarButton>
             </AppTooltip>
-            <AppTooltip :tooltip="$t(($) => $.menu.edit.copy, { ns: 'menu' })">
+            <AppTooltip
+              :tooltip="
+                commandTooltip(
+                  $t(($) => $.menu.edit.copy, { ns: 'menu' }),
+                  'C',
+                  true,
+                )
+              "
+            >
               <ToolbarButton
                 variant="secondary"
                 class="chrome-button toolbar-icon"
@@ -61,7 +151,15 @@
                 <PhCopy weight="duotone" />
               </ToolbarButton>
             </AppTooltip>
-            <AppTooltip :tooltip="$t(($) => $.menu.edit.paste, { ns: 'menu' })">
+            <AppTooltip
+              :tooltip="
+                commandTooltip(
+                  $t(($) => $.menu.edit.paste, { ns: 'menu' }),
+                  'V',
+                  true,
+                )
+              "
+            >
               <ToolbarButton
                 variant="secondary"
                 class="chrome-button toolbar-icon"
@@ -74,7 +172,15 @@
         </div>
         <div class="toolbar-aligned-group">
           <ToolbarSeparator />
-          <AppTooltip :tooltip="$t(($) => $.menu.edit.undo, { ns: 'menu' })">
+          <AppTooltip
+            :tooltip="
+              commandTooltip(
+                $t(($) => $.menu.edit.undo, { ns: 'menu' }),
+                'Z',
+                true,
+              )
+            "
+          >
             <ToolbarButton
               variant="secondary"
               class="chrome-button toolbar-icon"
@@ -118,7 +224,7 @@
               <InputGroup class="w-full bg-background">
                 <InputGroupInput
                   v-model="zoomText"
-                  aria-label="Zoom"
+                  :aria-label="$t(($) => $.menu.view.zoom.root, { ns: 'menu' })"
                   @change="updateZoom(zoomText)"
                   @keydown.enter="onZoomInputEnter"
                   @keydown.escape="onZoomInputEscape"
@@ -131,7 +237,9 @@
                     <InputGroupButton
                       size="icon-sm"
                       class="h-full border-0"
-                      aria-label="Show zoom options"
+                      :aria-label="
+                        $t(($) => $.menu.view.zoom.root, { ns: 'menu' })
+                      "
                     >
                       <PhCaretDown />
                     </InputGroupButton>
@@ -405,30 +513,66 @@
     >
       <div class="toolbar-playback-controls">
         <div class="audio-container">
-          <ToolbarButton
-            variant="secondary"
-            class="chrome-button toolbar-icon"
-            :aria-label="
-              audioState === AudioState.Playing ? 'Pause audio' : 'Play audio'
+          <AppTooltip
+            :tooltip="{
+              label: playLabel,
+              shortcut: [
+                $t(($) => $.dialog.playbackSettings.spaceKey, { ns: 'dialog' }),
+              ],
+            }"
+          >
+            <ToolbarButton
+              variant="secondary"
+              class="chrome-button toolbar-icon play"
+              :aria-label="playLabel"
+              @click="$emit('play-audio')"
+            >
+              <PhPause v-if="audioState === AudioState.Playing" weight="fill" />
+              <PhPlay v-else weight="fill" />
+            </ToolbarButton>
+          </AppTooltip>
+          <AppTooltip
+            :tooltip="
+              $t(($) => $.dialog.playbackSettings.stop, { ns: 'dialog' })
             "
-            @click="$emit('play-audio')"
           >
-            <PhPause v-if="audioState === AudioState.Playing" weight="fill" />
-            <PhPlay v-else weight="fill" />
-          </ToolbarButton>
-          <ToolbarButton
-            variant="secondary"
-            class="chrome-button toolbar-icon"
-            aria-label="Playback settings"
-            @click="$emit('open-playback-settings')"
+            <ToolbarButton
+              class="chrome-button toolbar-icon"
+              :disabled="audioState === AudioState.Stopped"
+              :aria-label="
+                $t(($) => $.dialog.playbackSettings.stop, { ns: 'dialog' })
+              "
+              @click="$emit('stop-audio')"
+              ><PhStop weight="fill"
+            /></ToolbarButton>
+          </AppTooltip>
+          <AppTooltip
+            :tooltip="
+              $t(($) => $.dialog.playbackSettings.root, { ns: 'dialog' })
+            "
           >
-            <PhGearFine />
-          </ToolbarButton>
+            <ToolbarButton
+              variant="secondary"
+              class="chrome-button toolbar-icon"
+              :aria-label="
+                $t(($) => $.dialog.playbackSettings.root, { ns: 'dialog' })
+              "
+              @click="$emit('open-playback-settings')"
+            >
+              <PhGearFine /> </ToolbarButton
+          ></AppTooltip>
           <ToolbarSeparator />
 
+          <PlaybackModeSelect
+            :model-value="audioOptions.mode"
+            @update:model-value="$emit('update:mode', $event)"
+          />
           <span class="playback-time">{{ playbackTimeDisplay }}</span>
           <ToolbarSeparator />
-          <span class="label-bpm">BPM = {{ playbackBpmDisplay }}</span>
+          <span class="label-bpm"
+            >{{ $t(($) => $.toolbar.common.bpm, { ns: 'toolbar' }) }} =
+            {{ playbackBpmDisplay }}</span
+          >
 
           <ToolbarSeparator />
           <Label for="audio-speed-slider" class="mr-2">{{
@@ -470,7 +614,9 @@ import {
   PhCaretDown,
   PhClipboardText,
   PhCopy,
+  PhExport,
   PhFile,
+  PhFilePdf,
   PhFilePlus,
   PhFloppyDisk,
   PhFolderOpen,
@@ -485,6 +631,7 @@ import {
   PhPrinter,
   PhScissors,
   PhScroll,
+  PhStop,
   PhTextAlignCenter,
   PhTextbox,
   PhTrash,
@@ -519,6 +666,7 @@ import {
   ToolbarToggleGroup,
   ToolbarToggleItem,
 } from '@/components/ui/toolbar';
+import { useEditorServices } from '@/composables/useEditorServices';
 import { LineBreakType } from '@/models/Element';
 import { EntryMode } from '@/models/EntryMode';
 import { TempoSign } from '@/models/Neumes';
@@ -530,11 +678,13 @@ import {
 import { AudioState } from '@/services/audio/AudioService';
 import type { PlaybackOptions } from '@/services/audio/PlaybackService';
 import type { NeumeKeyboard } from '@/services/NeumeKeyboard';
+import { isElectron } from '@/utils/isElectron';
 import { fraction0FormatOptions } from '@/utils/numberFormatOptions';
 
 import type { ButtonWithMenuOption } from './ButtonWithMenu.types';
 import ButtonWithMenu from './ButtonWithMenu.vue';
 import NeumeIcon from './NeumeIcon.vue';
+import PlaybackModeSelect from './PlaybackModeSelect.vue';
 
 const tempoOptions: ButtonWithMenuOption[] = [
   {
@@ -572,6 +722,8 @@ const tempoOptions: ButtonWithMenuOption[] = [
 ];
 
 const props = defineProps({
+  neumesVisible: Boolean,
+  lyricsVisible: Boolean,
   canInsertPageBreak: {
     type: Boolean,
     default: true,
@@ -638,12 +790,18 @@ const emit = defineEmits([
   'open-playback-settings',
   'paste',
   'play-audio',
+  'stop-audio',
+  'import-pdf',
+  'export-pdf',
+  'toggle-neumes',
+  'toggle-lyrics',
   'print-score',
   'redo',
   'save-score',
   'toggle-line-break',
   'toggle-page-break',
   'undo',
+  'update:mode',
   'update:audioOptionsSpeed',
   'update:entryMode',
   'update:zoom',
@@ -651,6 +809,28 @@ const emit = defineEmits([
 ]);
 
 const { t } = useTranslation();
+const { platformService } = useEditorServices();
+const playLabel = computed(() =>
+  props.audioState === AudioState.Playing
+    ? t(($) => $.dialog.playbackSettings.pause, { ns: 'dialog' })
+    : t(($) => $.dialog.playbackSettings.play, { ns: 'dialog' }),
+);
+function commandTooltip(label: string, key: string, web = false) {
+  return {
+    label,
+    shortcut:
+      isElectron() || web
+        ? [
+            platformService.isMac
+              ? '⌘'
+              : t(($) => $.dialog.playbackSettings.controlKey, {
+                  ns: 'dialog',
+                }),
+            key,
+          ]
+        : [],
+  };
+}
 const ZOOM_COMPARISON_EPSILON = 0.000001;
 const zoomOptions = ZOOM_LEVELS;
 const zoomText = ref('');
@@ -818,6 +998,19 @@ function resetZoomInput() {
   --toolbar-left-min-width: 42rem;
 }
 
+.chrome-button.play {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+.quick-actions {
+  gap: 4px;
+  grid-column: 1/-1;
+  grid-row: 2;
+}
+.quick-actions .is-text {
+  width: auto;
+  padding-inline: 0.5rem;
+}
 .toolbar-left {
   display: grid;
   flex: 0 1 var(--toolbar-left-min-width);
@@ -931,5 +1124,82 @@ function resetZoomInput() {
 
 .label-bpm {
   width: 5.5rem;
+}
+.audio-container {
+  gap: 4px;
+}
+@media (max-width: 800px) {
+  .toolbar-left,
+  .row {
+    display: flex;
+    flex-wrap: wrap;
+    min-width: 0;
+    flex-basis: 100%;
+  }
+  .toolbar-rest,
+  .toolbar-primary-group,
+  .toolbar-aligned-group {
+    flex-wrap: wrap;
+    min-width: 0;
+  }
+  .zoom-control {
+    min-width: 7rem;
+  }
+}
+@media (pointer: coarse) {
+  .main-toolbar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+    flex: none;
+  }
+  .toolbar-left,
+  .toolbar-playback-section {
+    overflow-x: auto;
+    scrollbar-width: thin;
+    width: 100%;
+    min-width: 0;
+  }
+  .row,
+  .toolbar-primary-group,
+  .toolbar-aligned-group,
+  .toolbar-rest,
+  .quick-actions,
+  .audio-container {
+    display: flex;
+    flex-wrap: nowrap;
+    min-width: max-content;
+    flex: none;
+  }
+  .toolbar-left {
+    order: 2;
+    display: flex;
+    flex-wrap: nowrap;
+    max-width: 100%;
+  }
+  .toolbar-playback-section {
+    order: 1;
+  }
+  .quick-actions {
+    order: -1;
+  }
+  @media (max-height: 520px) {
+    .main-toolbar {
+      display: flex;
+      flex-wrap: nowrap;
+      overflow-x: auto;
+    }
+    .toolbar-playback-section,
+    .toolbar-left {
+      min-width: max-content;
+      overflow: visible;
+    }
+  }
+  .toolbar-leading-group {
+    display: flex;
+  }
+  .zoom-control {
+    min-width: 8rem;
+  }
 }
 </style>

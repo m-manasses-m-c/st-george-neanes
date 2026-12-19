@@ -41,6 +41,10 @@
               </MenubarItem>
             </MenubarSubContent>
           </MenubarSub>
+          <MenubarItem @select="$emit('import-pdf')">
+            <PhFilePdf />
+            {{ $t(($) => $.dialog.importPdf.title, { ns: 'dialog' }) }}
+          </MenubarItem>
           <MenubarSub>
             <MenubarSubTrigger>
               <PhTrayArrowDown />
@@ -50,10 +54,6 @@
               <MenubarItem @select="onClickImportOcr">
                 <PhFileText />
                 {{ $t(($) => $.menu.file.importFromOcr, { ns: 'menu' }) }}
-              </MenubarItem>
-              <MenubarItem @select="onClickImportPdf">
-                <PhFilePdf />
-                {{ $t(($) => $.menu.file.importFromPdf, { ns: 'menu' }) }}
               </MenubarItem>
             </MenubarSubContent>
           </MenubarSub>
@@ -433,13 +433,6 @@
       :accept="acceptOcr"
       @change="onSelectOcrFile"
     />
-    <input
-      ref="pdffile"
-      class="hidden"
-      type="file"
-      accept=".pdf"
-      @change="onSelectPdfFile"
-    />
   </div>
 </template>
 
@@ -512,7 +505,6 @@ import { EventBus } from '@/eventBus';
 import type {
   CloseWorkspacesArgs,
   FileMenuImportOcrArgs,
-  FileMenuImportPdfArgs,
   FileMenuInsertTextboxArgs,
   FileMenuOpenImageArgs,
   FileMenuOpenScoreArgs,
@@ -548,7 +540,7 @@ const props = defineProps<{
 const fileSelector = useTemplateRef<HTMLInputElement>('file');
 const imageFileSelector = useTemplateRef<HTMLInputElement>('imagefile');
 const ocrFileSelector = useTemplateRef<HTMLInputElement>('ocrfile');
-const pdfFileSelector = useTemplateRef<HTMLInputElement>('pdffile');
+defineEmits(['import-pdf']);
 const recentFilesService = new BrowserRecentFilesService();
 const { t } = useTranslation();
 
@@ -557,7 +549,7 @@ const acceptImage = '.bmp,.jpg,.jpeg,.jpe,.png,.gif,.svg,.webp,.ico';
 const acceptOcr = '.byzocr';
 const disabledSubmenuClass =
   'data-[disabled]:pointer-events-none data-[disabled]:opacity-50';
-const isChrome = (window as any).chrome != null;
+const isChrome = !!window.AndroidDocuments || (window as any).chrome != null;
 const openRecentIsSupported = recentFilesService.isSupported();
 const recentFiles = ref<BrowserRecentFile[]>([]);
 const openRecentIsEnabled = computed(
@@ -647,7 +639,7 @@ function onClickNew() {
 }
 
 async function onClickOpen() {
-  if (openRecentIsSupported) {
+  if (openRecentIsSupported && !window.AndroidDocuments) {
     let handle: Awaited<
       ReturnType<typeof recentFilesService.showOpenFilePicker>
     > | null = null;
@@ -734,10 +726,6 @@ function onClickImportOcr() {
   ocrFileSelector.value!.click();
 }
 
-function onClickImportPdf() {
-  pdfFileSelector.value!.click();
-}
-
 function onClickSave() {
   EventBus.$emit(IpcMainChannels.FileMenuSave);
 }
@@ -747,7 +735,7 @@ function onClickSaveAs() {
 }
 
 function onClickExportAsPdf() {
-  EventBus.$emit(IpcMainChannels.FileMenuExportAsPdf);
+  onClickPrint();
 }
 
 function onClickExportAsHtml() {
@@ -832,7 +820,7 @@ async function openScoreFile(file: File, filePath = file.name) {
 }
 
 async function readScoreFile(file: File) {
-  if (file.name.endsWith('.byz')) {
+  if (file.name.toLowerCase().endsWith('.byz')) {
     const zip = await JSZip.loadAsync(file);
     const scoreFile = zip.file(/\.(byzx)$/)[0];
 
@@ -886,21 +874,6 @@ async function onSelectImageFile() {
 
     reader.readAsDataURL(file);
   }
-}
-
-async function onSelectPdfFile() {
-  const file = pdfFileSelector.value!.files![0];
-
-  if (file != null) {
-    EventBus.$emit(IpcMainChannels.FileMenuImportPdf, {
-      data: new Uint8Array(await file.arrayBuffer()),
-      filePath: file.name,
-      success: true,
-    } as FileMenuImportPdfArgs);
-  }
-
-  // Reset the selector so that selecting the same file again still loads it
-  pdfFileSelector.value!.value = '';
 }
 
 async function onSelectOcrFile() {

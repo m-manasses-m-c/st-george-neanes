@@ -207,6 +207,27 @@ const paneRegistry = buildPaneRegistry(paneDefinitions);
 const lastDockedEdgeByPanelId = new Map<string, EdgeGroupPosition>(
   paneDefinitions.map((pane) => [pane.id, pane.homeEdge]),
 );
+const touchLayout =
+  !!window.AndroidDocuments || window.matchMedia('(pointer: coarse)').matches;
+const touchPanes = computed(() =>
+  workspacePaneDefinitions.filter(
+    (p) =>
+      props.paneVisibility[p.id] &&
+      (p.id !== 'developer' || props.developerPaneEnabled),
+  ),
+);
+const activePane = ref<WorkspacePaneId>();
+watch(
+  touchPanes,
+  (panes, previous) => {
+    const added = panes.find((p) => !previous?.includes(p));
+    if (added || !panes.some((p) => p.id === activePane.value)) {
+      activePane.value = added?.id ?? panes[0]?.id;
+    }
+  },
+  { immediate: true },
+);
+
 const dockviewApi = shallowRef<DockviewApi | null>(null);
 const dockLayoutContainerElement = ref<HTMLElement | null>(null);
 const slots = useSlots();
@@ -1888,7 +1909,37 @@ watch(
     panes keep the void-space move handle instead of Dockview 7's dedicated
     blank floating titlebar. -->
     <!-- The theme is explicit because Dockview's fallback is a dark Abyss theme. -->
+    <div v-if="touchLayout" class="touch-workspace">
+      <div class="touch-score"><slot name="center" /></div>
+      <aside
+        v-if="activePane"
+        class="touch-tools no-print"
+        data-editor-shortcuts="ignore"
+      >
+        <div class="touch-tabs">
+          <button
+            v-for="pane in touchPanes"
+            :key="pane.id"
+            :aria-pressed="activePane === pane.id"
+            @click="activePane = pane.id"
+          >
+            {{ getPaneTitle(pane.titleSelector) }}
+          </button>
+          <button
+            class="close-pane"
+            :aria-label="t(($) => $.menu.file.close, { ns: 'menu' })"
+            @click="emit('pane-visibility-change', activePane, false)"
+          >
+            <PhX />
+          </button>
+        </div>
+        <div class="touch-pane chrome-dock-pane" :data-pane-id="activePane">
+          <slot :name="activePane" />
+        </div>
+      </aside>
+    </div>
     <DockviewVue
+      v-else
       class="workspace-dock-layout"
       :components="dockComponents"
       :default-tab-component="PaneTab"
@@ -1905,6 +1956,55 @@ watch(
 </template>
 
 <style scoped>
+.touch-workspace,
+.touch-tools,
+.touch-pane,
+.touch-score {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+}
+.touch-tools {
+  flex: 0 0 36%;
+  background: var(--chrome-panel);
+  border-top: 1px solid var(--chrome-separator);
+}
+.touch-tabs {
+  display: flex;
+  overflow-x: auto;
+  flex: none;
+  background: var(--chrome-surface);
+}
+.touch-tabs button {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 0.75rem;
+  white-space: nowrap;
+}
+.touch-tabs button[aria-pressed='true'] {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+.close-pane {
+  margin-left: auto;
+  position: sticky;
+  right: 0;
+  background: var(--chrome-surface);
+}
+.touch-pane {
+  overflow: auto;
+}
+@media (orientation: landscape), (min-width: 900px) {
+  .touch-workspace {
+    flex-direction: row;
+  }
+  .touch-tools {
+    flex-basis: clamp(240px, 34%, 370px);
+  }
+}
+
 .workspace-dock-layout-container {
   display: flex;
 }

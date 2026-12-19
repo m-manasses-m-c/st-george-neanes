@@ -90,7 +90,10 @@ const menu = useTemplateRef<HTMLElement>('menu');
 const showMenu = ref(false);
 const selectedOption = ref<Neume | Neume[] | null>(null);
 
-const menuMode = computed(() => editorPreferences.value.buttonMenuMode);
+const touch = window.matchMedia('(pointer: coarse)').matches;
+const menuMode = computed(() =>
+  touch ? ButtonMenuMode.Click : editorPreferences.value.buttonMenuMode,
+);
 
 const mainOption = computed(() => {
   return props.direction === 'up' ? props.options.at(-1)! : props.options[0];
@@ -210,5 +213,21 @@ function onMouseUp() {
   height: var(--chrome-button-size);
   width: 100%;
   padding: 1px 0;
+}
+@media (pointer: coarse) {
+  .menu-container .menu {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    bottom: auto;
+    max-height: 75dvh;
+    overflow: auto;
+    z-index: 50;
+  }
+  .menu-item {
+    min-height: 48px;
+    min-width: 48px;
+  }
 }
 </style>

@@ -1,3 +1,5 @@
+.cache
+android/out
 .vscode
 .test-files
 dist

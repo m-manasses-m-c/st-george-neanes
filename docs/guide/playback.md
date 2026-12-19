@@ -12,11 +12,13 @@ During playback, the editor follows the current note. Select another note to con
 
 Choose the gear control in the playback panel to open Playback Settings.
 
-### Reference pitch and detune
+### Reference pitch
 
-Playback uses Di as its reference pitch. By default, Di is 196 Hz, corresponding to G3 in A440 tuning. Detune raises or lowers the entire composition in cents; 100 cents equals 6 moria, or one equal-tempered semitone.
+Set Vou in hertz and choose **Test** to hear the reference. The default is 144 Hz. With the standard diatonic intervals, Ga is 8 moria above Vou and Di is 20 moria above Vou. Changing the reference transposes the full score. A saved Di reference is converted when opened so the score keeps its original pitch.
 
-### Melody and ison volume
+### Tracks and volume
+
+Choose **Melody + ison**, **Melody only**, or **Ison only** in the toolbar or Playback Settings. The cursor follows the score in every mode. In ison-only playback you hear silence until the first written ison. Choose **Stop** to end playback.
 
 The melody and ison have separate volume controls. Volume is shown in decibels. `0 dB` uses the full output level, while `-Infinity` mutes that part. Because decibels are logarithmic, `-10 dB` sounds roughly half as loud as `0 dB`.
 

@@ -2,7 +2,7 @@ import { register } from 'register-service-worker';
 
 import { isElectron } from './utils/isElectron';
 
-if (import.meta.env.PROD && !isElectron()) {
+if (import.meta.env.PROD && !isElectron() && !window.AndroidDocuments) {
   register(`${import.meta.env.BASE_URL}sw.js`, {
     ready() {
       console.log(

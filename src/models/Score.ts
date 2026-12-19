@@ -19,6 +19,7 @@ export class DocumentProperties {
 }
 
 export class Score {
+  public frequencyVou?: number;
   public documentProperties: DocumentProperties = new DocumentProperties();
   public pageSetup: PageSetup = new PageSetup();
   public paragraphStyles: ParagraphStyle[] = createDefaultParagraphStyles();

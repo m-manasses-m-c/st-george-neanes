@@ -224,6 +224,7 @@ import type {
   PlaybackOptions,
   PlaybackSequenceEvent,
 } from '@/services/audio/PlaybackService';
+import { defaultFrequencyVou, readFrequencyVou } from '@/services/audio/tuning';
 import {
   type DocumentSaveResult,
   saveDocument,
@@ -583,7 +584,8 @@ const playbackTimeInterval = ref<ReturnType<typeof setInterval> | null>(null);
 const audioOptions = reactive<PlaybackOptions>({
   useLegetos: false,
   useDefaultAttractionZo: true,
-  frequencyDi: 196,
+  mode: 'both',
+  frequencyVou: defaultFrequencyVou,
   speed: 1,
 
   diatonicIntervals: [12, 10, 8],
@@ -1804,7 +1806,11 @@ onMounted(() => {
   const savedAudioOptions = localStorage.getItem('audioOptionsDefault');
 
   if (savedAudioOptions != null) {
-    Object.assign(audioOptions, JSON.parse(savedAudioOptions));
+    const { frequencyDi, ...saved } = JSON.parse(savedAudioOptions);
+    Object.assign(audioOptions, saved, {
+      frequencyVou:
+        readFrequencyVou({ ...saved, frequencyDi }) ?? defaultFrequencyVou,
+    });
 
     // -Infinity is not valid JSON, so it is serialized as null.
     // Deserialize as -Infinity
@@ -2890,7 +2896,24 @@ function openParagraphStylesDialog(
   paragraphStylesDialogIsOpen.value = true;
 }
 
+const effectiveAudioOptions = computed(() => ({
+  ...audioOptions,
+  frequencyVou: score.value.frequencyVou ?? audioOptions.frequencyVou,
+}));
+
 function updatePlaybackOptions(options: PlaybackOptions) {
+  if (score.value.frequencyVou != null) {
+    if (options.frequencyVou !== score.value.frequencyVou) {
+      commandService.value.execute(
+        scoreCommandFactory.create('update-properties', {
+          target: score.value,
+          newValues: { frequencyVou: options.frequencyVou },
+        }),
+      );
+      save();
+    }
+    options = { ...options, frequencyVou: audioOptions.frequencyVou };
+  }
   Object.assign(audioOptions, options);
 }
 
@@ -8091,7 +8114,7 @@ async function playAudio() {
     if (audioService.state === AudioState.Stopped) {
       playbackEvents.value = playbackService.computePlaybackSequence(
         score.value.staff.elements,
-        audioOptions,
+        effectiveAudioOptions.value,
         score.value.pageSetup.chrysanthineAccidentals,
       );
 
@@ -8190,7 +8213,7 @@ function stopPlaybackClock() {
 
 async function playTestTone() {
   try {
-    await audioService.playTestTone(audioOptions.frequencyDi);
+    await audioService.playTestTone(effectiveAudioOptions.value.frequencyVou);
   } catch (error) {
     console.error(error);
     showErrorToast(
@@ -8219,6 +8242,12 @@ function updateAudioOptionsSpeed(speed: number) {
 
   audioOptions.speed = speed;
 
+  saveAudioOptions();
+}
+
+function updatePlaybackMode(mode: PlaybackOptions['mode']) {
+  audioOptions.mode = mode;
+  audioService.setMode(mode);
   saveAudioOptions();
 }
 
@@ -8375,6 +8404,24 @@ function onFileMenuImportOcr(args: FileMenuImportOcrArgs) {
         {
           fallback: t(($) => $.toast.editor.unexpectedError, { ns: 'toast' }),
         },
+      );
+    }
+  }
+}
+
+const pdfPicker = useTemplateRef<HTMLInputElement>('pdfPicker');
+async function selectPdf() {
+  const picker = pdfPicker.value!;
+  const file = picker.files?.[0];
+  picker.value = '';
+  if (file) {
+    try {
+      await importPdf(new Uint8Array(await file.arrayBuffer()), file.name);
+    } catch (error) {
+      showErrorToast(
+        t(($) => $.toast.editor.pdfImportFailed, { ns: 'toast' }),
+        error,
+        { fallback: t(($) => $.dialog.importPdf.failed, { ns: 'dialog' }) },
       );
     }
   }
@@ -8681,7 +8728,11 @@ async function onFileMenuPrint(browserInitiated = false) {
     );
     if (!browserInitiated) {
       browserPrintPrepared = true;
-      window.print();
+      if (window.AndroidDocuments) {
+        window.AndroidDocuments.print();
+      } else {
+        window.print();
+      }
     }
     await printed;
   } catch (error) {
@@ -10029,7 +10080,9 @@ function decideLaterOnRecoveryCandidates() {
 function addWorkspace(workspace: Workspace) {
   // Newly opened documents inherit the last-used zoom settings.
   workspace.zoom = editorEnvironment.value.defaultZoom;
-  workspace.zoomFitMode = editorEnvironment.value.defaultZoomFitMode;
+  workspace.zoomFitMode =
+    editorEnvironment.value.defaultZoomFitMode ??
+    (window.AndroidDocuments ? 'page-width' : null);
 
   workspaces.value.push(workspace);
 
@@ -10422,6 +10475,13 @@ function renderTabLabel(tab: Tab) {
         {{ t(($) => $.dialog.importPdf.dropHint, { ns: 'dialog' }) }}
       </div>
     </div>
+    <input
+      ref="pdfPicker"
+      type="file"
+      class="hidden"
+      accept=".pdf,application/pdf"
+      @change="selectPdf"
+    />
     <FileMenuBar
       v-if="showFileMenuBar"
       class="no-print"
@@ -10432,8 +10492,11 @@ function renderTabLabel(tab: Tab) {
       :status-bar-visible="statusBarIsVisible"
       :zoom="zoom"
       :zoom-fit-mode="zoomFitMode"
+      @import-pdf="pdfPicker?.click()"
     />
     <ToolbarMain
+      :neumes-visible="paneVisibility['neume-selector']"
+      :lyrics-visible="paneVisibility.lyrics"
       :can-insert-page-break="isMainStaff"
       :entry-mode="entryMode"
       :zoom="zoom"
@@ -10445,6 +10508,16 @@ function renderTabLabel(tab: Tab) {
       :neume-keyboard="neumeKeyboard"
       :can-undo="canUndo"
       :can-redo="canRedo"
+      @toggle-neumes="
+        onPaneVisibilityChange(
+          'neume-selector',
+          !paneVisibility['neume-selector'],
+        )
+      "
+      @toggle-lyrics="onPaneVisibilityChange('lyrics', !paneVisibility.lyrics)"
+      @import-pdf="pdfPicker?.click()"
+      @export-pdf="isBrowser ? onClickPrintScore() : onFileMenuExportAsPdf()"
+      @stop-audio="stopAudio"
       @new-score="onFileMenuNewScore"
       @open-score="onClickOpenScore"
       @save-score="onFileMenuSave"
@@ -10456,6 +10529,7 @@ function renderTabLabel(tab: Tab) {
       @redo="onFileMenuRedo"
       @update:zoom="updateZoom"
       @update:zoom-fit-mode="updateZoomFitMode"
+      @update:mode="updatePlaybackMode"
       @update:audio-options-speed="updateAudioOptionsSpeed"
       @add-auto-martyria="addAutoMartyria"
       @update:entry-mode="updateEntryMode"
@@ -11015,7 +11089,7 @@ function renderTabLabel(tab: Tab) {
     <PlaybackSettingsDialog
       v-if="playbackSettingsDialogIsOpen"
       v-model:open="playbackSettingsDialogIsOpen"
-      :options="audioOptions"
+      :options="effectiveAudioOptions"
       @update:options="updatePlaybackOptions"
       @play-test-tone="playTestTone"
     />
@@ -11162,7 +11236,7 @@ function renderTabLabel(tab: Tab) {
   align-items: center;
   gap: 0.75rem;
   padding: 2rem 3rem;
-  border: 3px dashed var(--color-primary, #2563eb);
+  border: 3px dashed var(--primary);
   border-radius: 1rem;
   background-color: white;
   color: #111;

@@ -33,3 +33,9 @@ yarn-error.log*
 /dist
 /dist-electron
 /release
+/.cache/
+/android/out/
+*.apk
+*.jks
+*.keystore
+*.idsig

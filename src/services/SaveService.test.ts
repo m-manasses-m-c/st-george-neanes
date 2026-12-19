@@ -39,6 +39,19 @@ import { getRichTextLanguage } from '@/utils/richTextLanguage';
 
 import { SaveService } from './SaveService';
 
+it('converts legacy Di tuning and writes only Vou', () => {
+  const score = SaveService.LoadScoreFromJson({
+    ...createLegacyScore(),
+    frequencyDi: 196,
+  });
+  const saved = SaveService.SaveScoreToJson(score);
+  expect(saved.frequencyVou).toBeCloseTo(196 / 2 ** (20 / 72), 8);
+  expect(JSON.stringify(saved)).not.toContain('frequencyDi');
+  expect(SaveService.LoadScoreFromJson(saved).frequencyVou).toBe(
+    score.frequencyVou,
+  );
+});
+
 function createLegacyScore(pageSetupOverrides: Partial<PageSetup_v1> = {}) {
   return {
     version: '1.1',

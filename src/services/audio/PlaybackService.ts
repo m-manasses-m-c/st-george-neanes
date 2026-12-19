@@ -17,6 +17,7 @@ import type {
   TempoNode,
 } from './AnalysisService';
 import { AnalysisService, NodeType } from './AnalysisService';
+import { defaultFrequencyVou, diFromVou } from './tuning';
 
 export interface PlaybackSequenceEvent {
   frequency?: number;
@@ -29,11 +30,28 @@ export interface PlaybackSequenceEvent {
   bpm: number;
 }
 
+export type PlaybackMode = 'both' | 'melody' | 'ison';
+
+export function selectTracks(event: PlaybackSequenceEvent, mode: PlaybackMode) {
+  const unison = event.isonFrequency === -1;
+  return {
+    melody: mode === 'ison' ? undefined : event.frequency,
+    ison:
+      mode === 'melody'
+        ? undefined
+        : unison
+          ? event.frequency
+          : event.isonFrequency,
+    unison: mode !== 'melody' && unison,
+  };
+}
+
 export interface PlaybackOptions {
+  mode: PlaybackMode;
   useLegetos: boolean;
   useDefaultAttractionZo: boolean;
 
-  frequencyDi: number;
+  frequencyVou: number;
 
   speed: number;
 
@@ -126,7 +144,10 @@ export class PlaybackService {
     options: PlaybackOptions,
     chrysanthineAccidentals: boolean,
   ) {
-    const defaultFrequencyDi = 196;
+    const referenceDi = diFromVou(
+      options.frequencyVou ?? defaultFrequencyVou,
+      options.diatonicIntervals,
+    );
 
     const defaultBpm = 120;
 
@@ -134,9 +155,10 @@ export class PlaybackService {
       events: [],
 
       options: {
+        mode: 'both',
         useLegetos: false,
         useDefaultAttractionZo: true,
-        frequencyDi: defaultFrequencyDi,
+        frequencyVou: defaultFrequencyVou,
         speed: 1,
 
         diatonicIntervals: [12, 10, 8],
@@ -168,7 +190,7 @@ export class PlaybackService {
         },
       },
 
-      frequency: defaultFrequencyDi,
+      frequency: referenceDi,
       isonFrequency: 0,
       scale: this.diatonicScale,
       physicalNote: ScaleNote.Thi,
@@ -678,7 +700,10 @@ export class PlaybackService {
       // Reset back to DI
       workspace.physicalNote = ScaleNote.Thi;
       workspace.virtualNote = ScaleNote.Thi;
-      workspace.frequency = workspace.options.frequencyDi;
+      workspace.frequency = diFromVou(
+        workspace.options.frequencyVou,
+        workspace.options.diatonicIntervals,
+      );
 
       // If the scale is Spathi, reset to KE or GA
       if (workspace.scale.name === PlaybackScaleName.SpathiKe) {
@@ -770,7 +795,10 @@ export class PlaybackService {
         workspace.frequency = this.moveTo(fthoraNode.physicalNote, workspace);
       } else if (physicalNote != workspace.physicalNote) {
         // Reset to reference DI and move to current physical note in old scale
-        workspace.frequency = workspace.options.frequencyDi;
+        workspace.frequency = diFromVou(
+          workspace.options.frequencyVou,
+          workspace.options.diatonicIntervals,
+        );
 
         let pivot = ScaleNote.Thi;
 

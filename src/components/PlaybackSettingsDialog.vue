@@ -1,7 +1,7 @@
 <template>
   <Dialog v-model:open="open">
     <DialogContent
-      class="h-[38rem] max-h-[calc(100dvh-2rem)] grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden sm:max-w-3xl"
+      class="playback-settings h-[38rem] max-h-[calc(100dvh-2rem)] grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden sm:max-w-3xl"
     >
       <DialogHeader>
         <DialogTitle>
@@ -19,7 +19,9 @@
         orientation="vertical"
         class="grid min-h-0 grid-rows-[auto_minmax(0,1fr)] gap-4 overflow-hidden sm:grid-cols-[13rem_minmax(0,1fr)] sm:grid-rows-[minmax(0,1fr)]"
       >
-        <ScrollArea class="col-start-1 row-start-1 min-h-0">
+        <ScrollArea
+          class="col-start-1 row-start-1 min-h-0 max-h-[24dvh] sm:max-h-none"
+        >
           <TabsList
             class="h-auto w-full flex-col items-stretch justify-start p-1"
           >
@@ -42,9 +44,22 @@
           <ScrollArea class="h-full min-h-0 border">
             <FieldGroup class="p-4">
               <Field orientation="horizontal">
-                <FieldLabel for="playback-settings-dialog-detune">
+                <FieldLabel for="playback-mode">{{
+                  $t(($) => $.dialog.playbackSettings.tracks, { ns: 'dialog' })
+                }}</FieldLabel>
+                <PlaybackModeSelect
+                  id="playback-mode"
+                  :model-value="form.mode"
+                  @update:model-value="
+                    form.mode = $event;
+                    emitPlaybackOptionsChanged();
+                  "
+                />
+              </Field>
+              <Field orientation="horizontal">
+                <FieldLabel for="playback-settings-dialog-vou">
                   {{
-                    $t(($) => $.dialog.playbackSettings.detune, {
+                    $t(($) => $.dialog.playbackSettings.frequencyVou, {
                       ns: 'dialog',
                     })
                   }}
@@ -52,25 +67,19 @@
                 <FieldContent>
                   <div class="flex flex-wrap items-center gap-2">
                     <NumberField
-                      :min="-2400"
-                      :max="2400"
-                      :step="1"
-                      :format-options="fraction0FormatOptions"
-                      :model-value="tuning"
+                      :min="20"
+                      :max="1000"
+                      :step="0.1"
+                      :format-options="{ maximumFractionDigits: 3 }"
+                      :model-value="form.frequencyVou"
                       @update:model-value="onTuningChanged"
                     >
                       <NumberFieldContent>
                         <NumberFieldDecrement />
-                        <NumberFieldInput
-                          id="playback-settings-dialog-detune"
-                        />
+                        <NumberFieldInput id="playback-settings-dialog-vou" />
                         <NumberFieldIncrement />
                       </NumberFieldContent>
                     </NumberField>
-                    <span>cents</span>
-                    <FieldDescription>
-                      Di = G3 = {{ form.frequencyDi }} Hz
-                    </FieldDescription>
                   </div>
                 </FieldContent>
                 <Button variant="outline" type="button" @click="playTestTone">
@@ -103,7 +112,7 @@
                     <FieldContent class="min-w-0">
                       <div class="flex w-full items-center gap-3">
                         <Slider
-                          class="min-w-40 flex-1"
+                          class="min-w-16 flex-1"
                           :aria-label="
                             $t(($) => $.dialog.playbackSettings.melody, {
                               ns: 'dialog',
@@ -132,7 +141,7 @@
                     <FieldContent class="min-w-0">
                       <div class="flex w-full items-center gap-3">
                         <Slider
-                          class="min-w-40 flex-1"
+                          class="min-w-16 flex-1"
                           :aria-label="
                             $t(($) => $.dialog.playbackSettings.ison, {
                               ns: 'dialog',
@@ -568,12 +577,13 @@ import { Slider } from '@/components/ui/slider';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Accidental } from '@/models/Neumes';
 import type { PlaybackOptions } from '@/services/audio/PlaybackService';
+import { defaultFrequencyVou } from '@/services/audio/tuning';
 import {
   fraction0FormatOptions,
   fraction2FormatOptions,
 } from '@/utils/numberFormatOptions';
 
-const FREQUENCY_G3 = 196;
+import PlaybackModeSelect from './PlaybackModeSelect.vue';
 
 const emit = defineEmits<{
   'play-test-tone': [];
@@ -796,7 +806,6 @@ const alterationMoriaRows = [
 ] satisfies AlterationMoriaRow[];
 
 const form = ref<PlaybackOptions>(clonePlaybackOptions(props.options));
-const tuning = ref(getTuningFromFrequency(form.value.frequencyDi));
 const intervalErrors = ref<IntervalError[]>([]);
 const intervalsErrorId = 'playback-settings-dialog-intervals-error';
 
@@ -854,10 +863,6 @@ function clonePlaybackOptions(options: PlaybackOptions): PlaybackOptions {
 
 function emitPlaybackOptionsChanged() {
   emit('update:options', clonePlaybackOptions(form.value));
-}
-
-function getTuningFromFrequency(frequency: number) {
-  return Math.round(1200 * Math.log2(frequency / FREQUENCY_G3));
 }
 
 function onUseDefaultAttractionZoChanged(value: boolean | 'indeterminate') {
@@ -1023,12 +1028,7 @@ function onDefaultAttractionZoMoriaChanged(value: number | undefined) {
 
 function onTuningChanged(value: number | undefined) {
   value = normalizeNumberFieldValue(value);
-  tuning.value = Math.max(-2400, value);
-  tuning.value = Math.min(2400, tuning.value);
-  tuning.value = Math.round(tuning.value);
-  form.value.frequencyDi = +(
-    FREQUENCY_G3 * Math.pow(2, tuning.value / 1200)
-  ).toFixed(1);
+  form.value.frequencyVou = value > 0 ? value : defaultFrequencyVou;
   emitPlaybackOptionsChanged();
 }
 
@@ -1074,3 +1074,14 @@ function playTestTone() {
   emit('play-test-tone');
 }
 </script>
+<style scoped>
+@media (max-width: 640px) {
+  .playback-settings :deep([data-slot='field']) {
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+  .playback-settings :deep([data-slot='field-content']) {
+    min-width: min(100%, 12rem);
+  }
+}
+</style>

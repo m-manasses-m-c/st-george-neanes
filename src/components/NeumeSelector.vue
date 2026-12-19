@@ -11,8 +11,59 @@
         class="neume-cell"
       >
         <template v-if="neume != null">
+          <DropdownMenu
+            v-if="
+              touch &&
+              (neume === QuantitativeNeume.VareiaDotted ||
+                secondaryChoices.has(neume))
+            "
+          >
+            <DropdownMenuTrigger class="h-full w-full">
+              <Neume
+                class="neume"
+                :neume="neume"
+                :font-family="pageSetup.neumeDefaultFontFamily"
+                :tooltip="tooltip(neume)"
+              />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent class="max-h-[70dvh] overflow-auto">
+              <template v-if="neume === QuantitativeNeume.VareiaDotted">
+                <DropdownMenuItem
+                  v-for="variant in vareiaDottedMenuItemsDown"
+                  :key="variant"
+                  class="min-h-12"
+                  @select="emit('select-quantitative-neume', variant)"
+                >
+                  <Neume
+                    :neume="variant"
+                    :font-family="pageSetup.neumeDefaultFontFamily"
+                  />
+                </DropdownMenuItem>
+              </template>
+              <template v-else>
+                <DropdownMenuItem
+                  v-for="item in secondaryGorgonMenuItemsDown"
+                  :key="item.gorgon ?? neume"
+                  class="min-h-12"
+                  @select="
+                    emit('select-quantitative-neume', neume, item.gorgon)
+                  "
+                >
+                  <Neume
+                    :neume="neume"
+                    :font-family="pageSetup.neumeDefaultFontFamily"
+                  />
+                  <Neume
+                    v-if="item.gorgon"
+                    :neume="item.gorgon"
+                    :font-family="pageSetup.neumeDefaultFontFamily"
+                  />
+                </DropdownMenuItem>
+              </template>
+            </DropdownMenuContent>
+          </DropdownMenu>
           <div
-            v-if="neume === QuantitativeNeume.VareiaDotted"
+            v-else-if="neume === QuantitativeNeume.VareiaDotted"
             class="menu-container"
             @mousedown="openVareiaDottedMenu"
             @mouseleave="selectedVareiaDotted = null"
@@ -430,6 +481,12 @@ import { computed, onMounted, ref, watch } from 'vue';
 
 import type { AppTooltipValue } from '@/components/AppTooltip.types';
 import Neume from '@/components/NeumeGlyph.vue';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { useResizeObserver } from '@/composables/useResizeObserver';
 import { getQuantitativeNeumeLabelSelector } from '@/models/NeumeI18nMappings';
 import { GorgonNeume, QuantitativeNeume } from '@/models/Neumes';
@@ -539,6 +596,17 @@ const combinationNeumes: QuantitativeNeume[] = [
   QuantitativeNeume.OligonPlusElaphronPlusApostrophos,
   QuantitativeNeume.OligonPlusHamili,
 ];
+
+const touch = window.matchMedia('(pointer: coarse)').matches;
+const secondaryChoices = new Set<QuantitativeNeume>([
+  QuantitativeNeume.OligonPlusIsonPlusKentemata,
+  QuantitativeNeume.OligonPlusApostrophosPlusKentemata,
+  QuantitativeNeume.OligonPlusElaphronPlusKentemata,
+  QuantitativeNeume.OligonPlusRunningElaphronPlusKentemata,
+  QuantitativeNeume.OligonPlusHyporoePlusKentemata,
+  QuantitativeNeume.OligonPlusElaphronPlusApostrophosPlusKentemata,
+  QuantitativeNeume.OligonPlusHamiliPlusKentemata,
+]);
 
 const secondaryGorgonMenuItems: SecondaryGorgonMenuItem[] = [
   { gorgon: GorgonNeume.TrigorgonDottedLeft1Secondary },
@@ -800,7 +868,8 @@ function getAdvanceWidth(fontFamily: string, glyphName: SbmuflGlyphName) {
 
 function getMinColumnWidth() {
   return (
-    Number.parseFloat(getComputedStyle(document.documentElement).fontSize) * 2.5
+    Number.parseFloat(getComputedStyle(document.documentElement).fontSize) *
+    (touch ? 3 : 2.5)
   );
 }
 
@@ -1077,5 +1146,14 @@ function tooltip(neume: QuantitativeNeume): AppTooltipValue {
   width: max-content;
   padding: 3px 0;
   white-space: nowrap;
+}
+@media (pointer: coarse) {
+  .neume-selector-panel {
+    --neume-height: 3rem;
+  }
+  .neume-cell > :deep(.neume) {
+    width: 100%;
+    height: 100%;
+  }
 }
 </style>

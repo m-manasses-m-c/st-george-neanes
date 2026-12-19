@@ -22,6 +22,7 @@ import type { Workspace } from '@/models/Workspace';
 import { SaveService } from '@/services/SaveService';
 import { getFileNameFromPath } from '@/utils/getFileNameFromPath';
 
+import { saveAndroidDocument } from './androidDocuments';
 import type { IIpcService } from './IIpcService';
 
 function getErrorMessage(error: unknown) {
@@ -58,8 +59,8 @@ export class BrowserIpcService implements IIpcService {
   ): Promise<SaveWorkspaceReplyArgs> {
     // Note: in the browser, this is probably never going
     // to be called
-    await this.doSave(workspace, data);
-    return Promise.resolve({ success: true });
+    const name = await this.doSave(workspace, data);
+    return name ? { success: true } : { success: false, canceled: true };
   }
 
   public async saveWorkspaceAs(
@@ -67,6 +68,9 @@ export class BrowserIpcService implements IIpcService {
     data?: SavedScore,
   ): Promise<SaveWorkspaceAsReplyArgs> {
     const filePath = await this.doSave(workspace, data);
+    if (!filePath) {
+      return { filePath: '', success: false, canceled: true };
+    }
     return Promise.resolve({
       success: true,
       filePath: filePath,
@@ -95,7 +99,9 @@ export class BrowserIpcService implements IIpcService {
       'html',
     );
 
-    this.downloadFile(downloadFileName, file);
+    if (!(await this.downloadFile(downloadFileName, file))) {
+      return { success: false, canceled: true };
+    }
 
     return { success: true, filePath: downloadFileName };
   }
@@ -121,7 +127,9 @@ export class BrowserIpcService implements IIpcService {
       extension,
     );
 
-    this.downloadFile(downloadFileName, file);
+    if (!(await this.downloadFile(downloadFileName, file))) {
+      return { success: false, canceled: true };
+    }
 
     return { success: true, filePath: downloadFileName };
   }
@@ -141,7 +149,9 @@ export class BrowserIpcService implements IIpcService {
       'byztex',
     );
 
-    this.downloadFile(downloadFileName, file);
+    if (!(await this.downloadFile(downloadFileName, file))) {
+      return { success: false, canceled: true };
+    }
 
     return { success: true, filePath: downloadFileName };
   }
@@ -174,7 +184,9 @@ export class BrowserIpcService implements IIpcService {
         ? new Blob([data], { type })
         : await fetch(`data:${type};base64,${data}`).then((x) => x.blob());
 
-    this.downloadFile(fileName, file);
+    if (!(await this.downloadFile(fileName, file))) {
+      return { success: false, canceled: true };
+    }
 
     return Promise.resolve({ success: true });
   }
@@ -258,7 +270,10 @@ export class BrowserIpcService implements IIpcService {
     // In the browser, we cannot know what file extension the user chose,
     // so we always save in .byz, unless the user has already opened
     // .byzx file from the computer.
-    if (workspace.filePath == null || workspace.filePath.endsWith('.byz')) {
+    if (
+      workspace.filePath == null ||
+      workspace.filePath.toLowerCase().endsWith('.byz')
+    ) {
       const zip = new JSZip();
 
       const fileName =
@@ -277,15 +292,15 @@ export class BrowserIpcService implements IIpcService {
         ? workspace.filePath
         : `${workspace.tempFileName}.byz`;
 
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(file);
-    a.download = downloadFileName;
-    a.click();
-
-    return downloadFileName;
+    return (await this.downloadFile(downloadFileName, file))
+      ? downloadFileName
+      : null;
   }
 
-  private downloadFile(downloadFileName: string, file: Blob) {
+  private async downloadFile(downloadFileName: string, file: Blob) {
+    if (window.AndroidDocuments) {
+      return saveAndroidDocument(downloadFileName, file);
+    }
     const a = document.createElement('a');
     const url = URL.createObjectURL(file);
 
@@ -294,6 +309,7 @@ export class BrowserIpcService implements IIpcService {
     a.click();
 
     window.setTimeout(() => URL.revokeObjectURL(url), 0);
+    return true;
   }
 
   public async paste(): Promise<ClipboardReplyArgs> {

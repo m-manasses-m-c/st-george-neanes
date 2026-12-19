@@ -6,11 +6,70 @@ the free and open source Byzantine chant scorewriter by
 All credit for the original application goes to them. Like the original,
 this version is licensed under the [GNU GPL v3](LICENSE).
 
-Changes in this version:
+## Changes in this version
 
-- Import PDF scores typeset with the EZ fonts (File > Import PDF, or drag and
-  drop a PDF onto the editor), with lyrics, martyria and the mode key.
-- Playback mixes the melody and the ison without clipping.
+- Use **Import PDF Score** in the toolbar to import EZ-font PDFs with lyrics,
+  martyria and the mode key. Drag and drop and the File menu remain available.
+- Toggle **Neume Selector** and **Lyrics** directly in the toolbar. Use the
+  export icon for PDF output through native export or the system print dialog.
+- Choose both tracks, melody alone or ison alone. Playback Settings lets you
+  adjust Vou (144 Hz by default) and both track levels. Files with a stored
+  tuning keep their own reference. Other scores use your playback preferences.
+- The red light and dark themes share the vector mark in `icons/icon.svg`.
+
+## Android
+
+The app bundles the web build in Android System WebView. Use an up-to-date
+WebView on Android 8.0 or newer. Open and Save use the system document picker.
+Choose a destination each time you save. The PDF button opens a PDF picker.
+On touch screens, swipe across the toolbar for more commands and switch tools
+using the tabs below or beside the score. Tap Play to start audio.
+
+### Debug APK on Windows
+
+Install Node 22.22.2+ or 24.15+, a JDK and Android SDK Platform 35 with
+Build Tools 35.0.0 (Android Studio SDK Manager). The build uses the SDK tools
+directly, without Gradle or the Android Gradle Plugin. JDK 21 was used for
+the verified build. To install it, run `winget install Microsoft.OpenJDK.21`
+and set JAVA_HOME to its installation folder, or use a JDK on PATH.
+
+From the repository root in PowerShell, run
+
+```powershell
+$env:ANDROID_HOME = "$env:LOCALAPPDATA\Android\Sdk"
+$env:npm_config_cache = "$PWD\.cache\npm"
+$env:COREPACK_HOME = "$PWD\.cache\corepack"
+corepack enable npm
+npm install
+node android/build.mjs
+```
+
+The build generates the web assets at the root URL, compiles the activity,
+aligns the APK and verifies its debug signature. The output is
+`android/out/app-debug.apk`. Install with
+`adb install -r android/out/app-debug.apk`. The debug key lives in
+`.cache/debug.keystore`. ANDROID_BUILD_TOOLS and ANDROID_JAR override the
+default SDK paths. If javac cannot close android.jar on a restricted Windows
+filesystem, set ECJ_JAR to the Eclipse Java compiler JAR (tested with 3.40.0).
+
+### Signed release APK
+
+Increment versionCode and set versionName in `android/AndroidManifest.xml`.
+Generate the release key once, store it outside the repository, and back it up
+securely. Reuse it for updates. The tools prompt for passwords.
+
+```powershell
+$key = "$HOME\st-george-release.jks"
+keytool -genkeypair -keystore $key -alias stgeorge -keyalg RSA -keysize 3072 -validity 10000
+node android/build.mjs --release
+$signer = "$env:ANDROID_HOME\build-tools\35.0.0\apksigner.bat"
+& $signer sign --ks $key --ks-key-alias stgeorge --out android/out/app-release.apk android/out/app-release-unsigned.apk
+& $signer verify --verbose android/out/app-release.apk
+```
+
+Keep APKs, credentials and keys out of Git. A debug install and a release
+signed with another key cannot update one another. Save any local work
+before uninstalling.
 
 The rest of this README is from the original project.
 

@@ -82,7 +82,7 @@ export default defineConfig(({ command, mode }) => {
               name: "St. George Neane's",
               short_name: "St. George Neane's",
               description: 'A Byzantine Chant Scorewriter',
-              theme_color: '#052F43',
+              theme_color: '#a41426',
               icons: [
                 {
                   src: 'assets/icons/icon-72x72.png',

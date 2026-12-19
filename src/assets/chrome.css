@@ -28,14 +28,8 @@
 
   /* Interactive */
   --chrome-hover: var(--accent); /* generic hover background */
-  --chrome-selection: color-mix(
-    in oklch,
-    var(--accent) 35%,
-    lightsteelblue
-  ); /* selected control background */
-  --chrome-on-selection: var(
-    --chrome-foreground
-  ); /* text/icon on a selection */
+  --chrome-selection: var(--primary);
+  --chrome-on-selection: var(--primary-foreground);
   --chrome-focus: var(--ring); /* focus ring */
   --chrome-toolbar-edge-shadow: none;
 
@@ -45,7 +39,7 @@
   --chrome-button-foreground-disabled: var(--muted-foreground);
   --chrome-button-border: var(--chrome-border);
   --chrome-button-bg: #ececec;
-  --chrome-button-bg-hover: #f5f5f5;
+  --chrome-button-bg-hover: var(--accent);
   --chrome-button-bg-disabled: gainsboro;
   --chrome-button-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.7), 0 1px 1px rgba(0, 0, 0, 0.18);
@@ -78,7 +72,7 @@
   --chrome-dock-header-border: rgb(51, 51, 51);
   --chrome-dock-scrollbar-track: rgba(0, 0, 0, 0.25);
   --chrome-dock-scrollbar-thumb: #888;
-  --chrome-dock-focus: dodgerblue;
+  --chrome-dock-focus: var(--ring);
   --chrome-dock-hover: rgba(90, 93, 94, 0.31);
   --chrome-dock-drop-target: rgba(83, 89, 93, 0.5);
   --chrome-dock-group-edge: transparent;
@@ -97,7 +91,7 @@
   --chrome-tab-hover: var(--chrome-tab-rest);
   --chrome-tab-action-hover: var(--chrome-hover);
   --chrome-tab-close-hover: #e8eaed;
-  --chrome-tab-active-border: transparent;
+  --chrome-tab-active-border: var(--primary);
 }
 
 .dark {
@@ -120,9 +114,9 @@
   --chrome-separator: oklch(1 0 0 / 32%);
 
   /* Interactive */
-  --chrome-hover: oklch(0.365 0.024 264);
-  --chrome-selection: oklch(0.49 0.055 230);
-  --chrome-on-selection: var(--foreground);
+  --chrome-hover: var(--accent);
+  --chrome-selection: var(--primary);
+  --chrome-on-selection: var(--primary-foreground);
   --chrome-focus: var(--ring);
   --chrome-toolbar-edge-shadow:
     inset 0 1px 0 oklch(1 0 0 / 18%), inset 0 -1px 0 oklch(0 0 0 / 70%),
@@ -199,7 +193,7 @@
   --chrome-tab-hover: var(--chrome-hover);
   --chrome-tab-action-hover: var(--chrome-hover);
   --chrome-tab-close-hover: var(--chrome-hover);
-  --chrome-tab-active-border: oklch(1 0 0 / 20%);
+  --chrome-tab-active-border: var(--primary);
 
   /* Adapter: CKEditor 5 -- dark palette for native CKEditor UI chrome.
    * RichTextEditor.vue maps CKEditor's library-specific --ck-* variables onto

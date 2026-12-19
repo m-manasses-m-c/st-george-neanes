@@ -17,6 +17,8 @@ export class DocumentProperties {
 }
 
 export class Score {
+  public frequencyVou?: number;
+  public frequencyDi?: number;
   public version: string = ScoreVersion;
   public appVersion: string = APP_VERSION;
   public documentProperties: DocumentProperties | undefined = undefined;

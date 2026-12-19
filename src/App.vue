@@ -229,8 +229,8 @@ onBeforeUnmount(() => {
 }
 
 .update-notification button.ok {
-  background-color: #003366;
-  color: white;
+  background-color: var(--primary);
+  color: var(--primary-foreground);
   margin: 0 0.75rem;
 }
 </style>

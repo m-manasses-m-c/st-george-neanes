@@ -6,6 +6,8 @@ import pluginVue from 'eslint-plugin-vue';
 export default [
   {
     ignores: [
+      '.cache/**/*',
+      'android/out/**/*',
       '.test-files/**/*',
       'dist/**/*',
       'dist-electron/**/*',

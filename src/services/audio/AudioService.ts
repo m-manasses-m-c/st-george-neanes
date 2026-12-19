@@ -1,11 +1,14 @@
 import * as Tone from 'tone';
 import { ToneEvent } from 'tone';
+import { shallowRef } from 'vue';
 
 import { EventBus } from '@/eventBus';
 import type {
   PlaybackOptions,
   PlaybackSequenceEvent,
 } from '@/services/audio/PlaybackService';
+
+import { type PlaybackMode, selectTracks } from './PlaybackService';
 
 export enum AudioServiceEventNames {
   EventPlay = 'EventPlay',
@@ -27,17 +30,48 @@ export class AudioService {
   synth: Tone.Synth | Tone.FMSynth | null = null;
   isonSynth: Tone.Synth | Tone.FMSynth | null = null;
 
-  // Melody and ison are mixed on one bus before the speakers. Each synth can
-  // reach full scale on its own, so their sum is lowered and then limited;
-  // otherwise the two voices clip and distort each other.
+  // Only sum after limiting each voice independently. -7 dB leaves headroom
+  // even if both tracks peak simultaneously and in phase.
   private output: Tone.Volume | null = null;
-  private limiter: Tone.Limiter | null = null;
+  private melodyLimiter: Tone.Limiter | null = null;
+  private isonLimiter: Tone.Limiter | null = null;
+  private mode: PlaybackMode = 'both';
+
+  setMode(mode: PlaybackMode) {
+    if (this.state === AudioState.Playing && mode !== this.mode) {
+      if (mode === 'melody') {
+        this.isonSynth?.triggerRelease();
+        this.currentIsonFrequency = 0;
+      } else if (mode === 'ison') {
+        this.synth?.triggerRelease();
+      }
+    }
+    this.mode = mode;
+  }
+
+  private releaseTracks(time?: number) {
+    if (this.mode !== 'melody') {
+      this.isonSynth?.triggerRelease(time);
+    }
+    if (this.mode !== 'ison') {
+      this.synth?.triggerRelease(time);
+    }
+    this.currentIsonFrequency = 0;
+  }
+
+  private currentIsonFrequency = 0;
 
   part: Tone.Part | null = null;
 
   toneEvents: ToneEvent[] = [];
 
-  state: AudioState = AudioState.Stopped;
+  private readonly playbackState = shallowRef(AudioState.Stopped);
+  get state() {
+    return this.playbackState.value;
+  }
+  private set state(value: AudioState) {
+    this.playbackState.value = value;
+  }
 
   currentEvent: PlaybackSequenceEvent | null = null;
 
@@ -51,8 +85,7 @@ export class AudioService {
 
   private getOutput(): Tone.Volume {
     if (this.output == null) {
-      this.limiter = new Tone.Limiter(-1).toDestination();
-      this.output = new Tone.Volume(-6).connect(this.limiter);
+      this.output = new Tone.Volume(-7).toDestination();
     }
 
     return this.output;
@@ -60,7 +93,8 @@ export class AudioService {
 
   private getSynth(): Tone.Synth | Tone.FMSynth {
     if (this.synth == null) {
-      this.synth = new Tone.Synth().connect(this.getOutput());
+      this.melodyLimiter = new Tone.Limiter(-1).connect(this.getOutput());
+      this.synth = new Tone.Synth().connect(this.melodyLimiter);
     }
 
     return this.synth;
@@ -68,7 +102,8 @@ export class AudioService {
 
   private getIsonSynth(): Tone.Synth | Tone.FMSynth {
     if (this.isonSynth == null) {
-      this.isonSynth = new Tone.Synth().connect(this.getOutput());
+      this.isonLimiter = new Tone.Limiter(-1).connect(this.getOutput());
+      this.isonSynth = new Tone.Synth().connect(this.isonLimiter);
       this.isonSynth.volume.value = -4;
     }
 
@@ -96,7 +131,8 @@ export class AudioService {
     this.synth?.dispose();
     this.isonSynth?.dispose();
     this.output?.dispose();
-    this.limiter?.dispose();
+    this.melodyLimiter?.dispose();
+    this.isonLimiter?.dispose();
   }
 
   async play(
@@ -108,65 +144,41 @@ export class AudioService {
 
     this.stop();
 
+    this.mode = options.mode;
     synth.volume.value = options.volumeMelody;
     isonSynth.volume.value = options.volumeIson;
 
-    let currentIsonFrequency = 0;
-    let currentBpm = 0;
+    this.currentIsonFrequency = 0;
 
     this.state = AudioState.Playing;
 
     Tone.getTransport().bpm.value = startAt?.bpm ?? 60;
 
     for (const event of events) {
-      if (currentBpm !== event.bpm) {
-        Tone.getTransport().bpm.value = event.bpm!;
-      }
+      Tone.getTransport().bpm.value = event.bpm;
 
       if (event.type === 'note') {
         const toneEvent = new ToneEvent((time) => {
           if (this.state !== AudioState.Playing) {
             return;
           }
+          Tone.getTransport().bpm.value = event.bpm;
 
           this.currentEvent = event;
 
-          if (currentBpm !== event.bpm) {
-            Tone.getTransport().bpm.value = event.bpm!;
+          const { melody, ison, unison } = selectTracks(event, this.mode);
+          if (melody != null && Number.isFinite(melody)) {
+            synth.triggerAttackRelease(melody, event.duration, time);
           }
-
-          if (
-            event.duration != null &&
-            event.frequency != null &&
-            !isNaN(event.frequency)
-          ) {
-            synth.triggerAttackRelease(event.frequency, event.duration, time);
-          } else {
-            console.warn(
-              'AudioService: note missing duration or frequency',
-              event,
-            );
-          }
-
-          const isonUnison = event.isonFrequency === -1;
-
-          if (isonUnison) {
-            if (event.frequency != null) {
-              isonSynth.triggerAttack(event.frequency, time);
+          if (ison != null && Number.isFinite(ison)) {
+            if (ison === 0) {
+              if (this.currentIsonFrequency !== 0) {
+                isonSynth.triggerRelease(time);
+              }
+            } else if (unison || ison !== this.currentIsonFrequency) {
+              isonSynth.triggerAttack(ison, time);
             }
-
-            currentIsonFrequency = 0;
-          } else if (event.isonFrequency === 0 || event.isonFrequency == null) {
-            isonSynth.triggerRelease(time);
-            currentIsonFrequency = 0;
-          } else if (event.isonFrequency !== currentIsonFrequency) {
-            currentIsonFrequency = event.isonFrequency;
-
-            if (event.isonFrequency != null && !isNaN(event.isonFrequency)) {
-              isonSynth.triggerAttack(event.isonFrequency, time);
-            } else {
-              console.warn('AudioService: missing ison frequency', event);
-            }
+            this.currentIsonFrequency = unison ? -1 : ison;
           }
 
           EventBus.$emit(AudioServiceEventNames.EventPlay, event);
@@ -185,6 +197,11 @@ export class AudioService {
         this.toneEvents.push(toneEvent);
       } else if (event.type === 'rest') {
         const toneEvent = new ToneEvent((time) => {
+          if (this.state !== AudioState.Playing) {
+            return;
+          }
+          this.currentEvent = event;
+          Tone.getTransport().bpm.value = event.bpm;
           EventBus.$emit(AudioServiceEventNames.EventPlay, event);
 
           if (this.loggingEnabled) {
@@ -208,8 +225,7 @@ export class AudioService {
 
       Tone.getTransport().stop();
 
-      isonSynth.triggerRelease('+0.1');
-      synth.triggerRelease('+0.1');
+      this.releaseTracks(time);
 
       EventBus.$emit(AudioServiceEventNames.Stop);
 
@@ -223,7 +239,6 @@ export class AudioService {
     const startTime = startAt != null ? startAt.transportTime : 0;
 
     Tone.getTransport().bpm.value = startAt?.bpm ?? 60;
-    currentBpm = Tone.getTransport().bpm.value;
 
     Tone.getTransport().seconds = Math.max(startTime, 0);
 
@@ -246,8 +261,9 @@ export class AudioService {
       Tone.getTransport().cancel();
 
       // Stop the synths
-      this.isonSynth?.triggerRelease('+0.1');
-      this.synth?.triggerRelease('+0.1');
+      if (this.state === AudioState.Playing) {
+        this.releaseTracks();
+      }
 
       this.toneEvents.forEach((e) => e.dispose());
       this.toneEvents = [];
@@ -267,8 +283,7 @@ export class AudioService {
 
       Tone.getTransport().stop();
 
-      this.isonSynth?.triggerRelease('+0.1');
-      this.synth?.triggerRelease('+0.1');
+      this.releaseTracks();
 
       this.state = AudioState.Paused;
     }

@@ -138,7 +138,7 @@ function getMapping(neume: Neume) {
 .handle {
   position: relative;
   z-index: 40;
-  background-color: lightskyblue;
+  background-color: var(--accent);
   display: inline-block;
   opacity: 0.6;
 }

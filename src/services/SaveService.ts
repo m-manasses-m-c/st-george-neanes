@@ -72,6 +72,8 @@ import { DEFAULT_FONT_STYLE } from '@/utils/fontConstants';
 import { applyLegacyStyle, normalizeFontStyle } from '@/utils/fontStyle';
 import { applyAxes } from '@/utils/fontStyleAxes';
 
+import { readFrequencyVou } from './audio/tuning';
+
 interface IScore {
   version: string;
 }
@@ -918,6 +920,9 @@ export class SaveService {
 
     score.staff = new Staff_v1();
     score.staff.elements = [];
+    if (s.frequencyVou != null) {
+      score.frequencyVou = s.frequencyVou;
+    }
     score.documentProperties = new DocumentProperties_v1();
 
     score.pageSetup = new PageSetup_v1();
@@ -1667,6 +1672,7 @@ export class SaveService {
 
     score.staff = new Staff();
     score.staff.elements = [];
+    score.frequencyVou = readFrequencyVou(s);
     score.documentProperties = new DocumentProperties();
 
     score.pageSetup = new PageSetup();

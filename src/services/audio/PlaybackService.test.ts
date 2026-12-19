@@ -11,13 +11,15 @@ import {
 import {
   Accidental,
   Fthora,
+  Ison,
   Note,
   QuantitativeNeume,
   TempoSign,
 } from '../../models/Neumes';
 import { Scale, ScaleNote } from '../../models/Scales';
 import type { PlaybackOptions } from './PlaybackService';
-import { PlaybackService } from './PlaybackService';
+import { PlaybackService, selectTracks } from './PlaybackService';
+import { readFrequencyVou } from './tuning';
 expect.extend({ toBeDeepCloseTo, toMatchCloseTo });
 
 describe('PlaybackService', () => {
@@ -990,13 +992,70 @@ describe('PlaybackService', () => {
   });
 });
 
-const defaultFrequencyDi = 196;
+it.each(['both', 'melody', 'ison'] as const)(
+  'routes notes, held ison, changes and unison in %s mode',
+  (mode) => {
+    const events = new PlaybackService().computePlaybackSequence(
+      [
+        getModeKey(1, Scale.Diatonic, ScaleNote.Vou),
+        getNote(QuantitativeNeume.Ison, { ison: Ison.Pa }),
+        getNote(QuantitativeNeume.Oligon),
+        getNote(QuantitativeNeume.Ison, { ison: Ison.Vou }),
+        getNote(QuantitativeNeume.Oligon, { ison: Ison.Unison }),
+      ],
+      { ...getDefaultWorkspaceOptions(), mode },
+      true,
+    );
+    const tracks = events.map((event) => selectTracks(event, mode));
+    expect(events.map((e) => e.absoluteTime)).toEqual([0, 0.5, 1, 1.5]);
+    expect(tracks.map((t) => t.melody)).toEqual(
+      events.map((e) => (mode === 'ison' ? undefined : e.frequency)),
+    );
+    expect(tracks.map((t) => t.ison)).toEqual(
+      mode === 'melody'
+        ? Array(4).fill(undefined)
+        : [
+            events[0].isonFrequency,
+            events[0].isonFrequency,
+            events[0].frequency,
+            events[3].frequency,
+          ],
+    );
+    expect(tracks[3].unison).toBe(mode !== 'melody');
+  },
+);
+
+it('migrates a custom diatonic tuning once and prefers the new field', () => {
+  expect(
+    readFrequencyVou({ frequencyDi: 196, diatonicIntervals: [10, 10, 10] }),
+  ).toBeCloseTo(196 / 2 ** (22 / 72), 10);
+  expect(readFrequencyVou({ frequencyDi: 196, frequencyVou: 144 })).toBe(144);
+});
+
+it('anchors Vou and keeps the diatonic steps to Ga and Di', () => {
+  const events = new PlaybackService().computePlaybackSequence(
+    [
+      getModeKey(1, Scale.Diatonic, ScaleNote.Vou),
+      getNote(QuantitativeNeume.Ison),
+      getNote(QuantitativeNeume.Oligon),
+      getNote(QuantitativeNeume.Oligon),
+    ],
+    { ...getDefaultWorkspaceOptions(), frequencyVou: 144 },
+    true,
+  );
+  expect(events.map((e) => e.frequency)).toBeDeepCloseTo(
+    [144, 144 * 2 ** (8 / 72), 144 * 2 ** (20 / 72)],
+    8,
+  );
+});
 
 function getDefaultWorkspaceOptions() {
   return {
+    mode: 'both',
     useLegetos: false,
     useDefaultAttractionZo: true,
-    frequencyDi: defaultFrequencyDi,
+    // Preserve the historic Di = 196 Hz fixtures.
+    frequencyVou: 196 / 2 ** (20 / 72),
     speed: 1,
 
     diatonicIntervals: [12, 10, 8],
