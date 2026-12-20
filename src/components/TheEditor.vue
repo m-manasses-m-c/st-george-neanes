@@ -10955,6 +10955,7 @@ function renderTabLabel(tab: Tab) {
             :rules="score.interpretationRules"
             :page-setup="score.pageSetup"
             :selection-signs="interpretationSelectionSigns"
+            :neume-keyboard="neumeKeyboard"
             @update:rules="updateInterpretationRules"
           />
         </template>

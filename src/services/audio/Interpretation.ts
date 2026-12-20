@@ -12,6 +12,8 @@ export interface InterpretationSign {
   quantitativeNeume: QuantitativeNeume;
   timeNeume: TimeNeume | null;
   gorgonNeume: GorgonNeume | null;
+  /** Gorgon on the second part of a combined neume, such as kentimata. */
+  secondaryGorgonNeume?: GorgonNeume | null;
 }
 
 /**
@@ -49,11 +51,7 @@ export function createInterpretationRule(
 }
 
 export function toInterpretationSign(note: NoteElement): InterpretationSign {
-  return {
-    quantitativeNeume: note.quantitativeNeume,
-    timeNeume: note.timeNeume,
-    gorgonNeume: note.gorgonNeume,
-  };
+  return normalizeSign(note);
 }
 
 export function toPreviewNote(sign: InterpretationSign) {
@@ -61,6 +59,7 @@ export function toPreviewNote(sign: InterpretationSign) {
   note.quantitativeNeume = sign.quantitativeNeume;
   note.timeNeume = sign.timeNeume;
   note.gorgonNeume = sign.gorgonNeume;
+  note.secondaryGorgonNeume = sign.secondaryGorgonNeume ?? null;
   return note;
 }
 
@@ -72,7 +71,8 @@ const matches = (note: ScoreElement, sign: InterpretationSign) =>
   note instanceof NoteElement &&
   note.quantitativeNeume === sign.quantitativeNeume &&
   kind(note.timeNeume) === kind(sign.timeNeume) &&
-  kind(note.gorgonNeume) === kind(sign.gorgonNeume);
+  kind(note.gorgonNeume) === kind(sign.gorgonNeume) &&
+  kind(note.secondaryGorgonNeume) === kind(sign.secondaryGorgonNeume ?? null);
 
 const steps = (signs: readonly { quantitativeNeume: QuantitativeNeume }[]) =>
   signs.reduce((sum, s) => sum + (getNeumeValue(s.quantitativeNeume) ?? 0), 0);
@@ -122,6 +122,7 @@ export function applyInterpretation(
       note.quantitativeNeume = sign.quantitativeNeume;
       note.timeNeume = sign.timeNeume;
       note.gorgonNeume = sign.gorgonNeume;
+      note.secondaryGorgonNeume = sign.secondaryGorgonNeume ?? null;
       note.index = source.index;
       return note;
     });
@@ -185,9 +186,13 @@ export function serializeInterpretationFile(
 }
 
 export function normalizeSign(sign: InterpretationSign): InterpretationSign {
-  return {
+  const result: InterpretationSign = {
     quantitativeNeume: sign.quantitativeNeume,
     timeNeume: sign.timeNeume ?? null,
     gorgonNeume: sign.gorgonNeume ?? null,
   };
+  if (sign.secondaryGorgonNeume) {
+    result.secondaryGorgonNeume = sign.secondaryGorgonNeume;
+  }
+  return result;
 }

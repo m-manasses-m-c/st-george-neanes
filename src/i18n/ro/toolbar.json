@@ -183,7 +183,7 @@
     "import": "Importă",
     "export": "Exportă",
     "importError": "Acest fișier nu este un fișier de interpretare.",
-    "empty": "Nu există încă reguli. Selectați câteva neume în partitură și adăugați o regulă.",
+    "empty": "Nu există încă reguli. Adăugați o regulă, apoi scrieți neumele scrise și neumele după care trebuie să sune.",
     "enabled": "Regulă activă",
     "name": "Numele regulii",
     "namePlaceholder": "Numele regulii",
@@ -195,7 +195,15 @@
     "soundsLike": "Sună ca",
     "noSigns": "Încă nu există neume",
     "useSelection": "Folosește selecția",
-    "useSelectionHint": "Folosește neumele selectate în partitură"
+    "useSelectionHint": "Folosește neumele selectate în partitură",
+    "typeNeumes": "Scrie neume",
+    "doneTyping": "Gata",
+    "typeHint": "Scrieți cu tastatura de neume sau alegeți neume de mai jos.",
+    "signTools": "Semnul selectat",
+    "moveSignLeft": "Mută semnul la stânga",
+    "moveSignRight": "Mută semnul la dreapta",
+    "removeSign": "Elimină semnul",
+    "clearSigns": "Golește"
   },
   "phone": {
     "score": "Partitură",

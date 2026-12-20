@@ -116,51 +116,57 @@
           </Button>
         </div>
 
-        <div
-          v-for="side in sides"
-          :key="side"
-          class="side flex items-center gap-2"
-        >
-          <span class="side-label text-xs font-medium">{{
-            side === 'written'
-              ? t(($) => $.toolbar.interpretation.written, { ns: 'toolbar' })
-              : t(($) => $.toolbar.interpretation.soundsLike, {
+        <div v-for="side in sides" :key="side" class="side flex flex-col gap-1">
+          <div class="flex items-center gap-2">
+            <span class="side-label flex-1 text-xs font-medium">{{
+              sideLabel(side)
+            }}</span>
+            <Button
+              type="button"
+              size="sm"
+              :variant="isActive(rule, side) ? 'default' : 'outline'"
+              @click="toggleActive(rule, side)"
+            >
+              <PhKeyboard data-icon="inline-start" />
+              {{
+                isActive(rule, side)
+                  ? t(($) => $.toolbar.interpretation.doneTyping, {
+                      ns: 'toolbar',
+                    })
+                  : t(($) => $.toolbar.interpretation.typeNeumes, {
+                      ns: 'toolbar',
+                    })
+              }}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              :disabled="!selectionSigns.length"
+              :title="
+                t(($) => $.toolbar.interpretation.useSelectionHint, {
                   ns: 'toolbar',
                 })
-          }}</span>
-          <div class="preview flex min-h-10 flex-1 items-end overflow-x-auto">
-            <SyllableNeumeBox
-              v-for="(sign, k) in rule[side]"
-              :key="k"
-              class="neume"
-              :note="toPreviewNote(sign)"
-              :page-setup="pageSetup"
-            />
-            <span
-              v-if="!rule[side].length"
-              class="text-xs text-muted-foreground"
-              >{{
-                t(($) => $.toolbar.interpretation.noSigns, { ns: 'toolbar' })
-              }}</span
+              "
+              @click="update(index, { [side]: [...selectionSigns] })"
             >
+              <PhSelection data-icon="inline-start" />
+              {{
+                t(($) => $.toolbar.interpretation.useSelection, {
+                  ns: 'toolbar',
+                })
+              }}
+            </Button>
           </div>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            :disabled="!selectionSigns.length"
-            :title="
-              t(($) => $.toolbar.interpretation.useSelectionHint, {
-                ns: 'toolbar',
-              })
-            "
-            @click="update(index, { [side]: [...selectionSigns] })"
-          >
-            <PhSelection data-icon="inline-start" />
-            {{
-              t(($) => $.toolbar.interpretation.useSelection, { ns: 'toolbar' })
-            }}
-          </Button>
+          <InterpretationSignEditor
+            :signs="rule[side]"
+            :page-setup="pageSetup"
+            :neume-keyboard="neumeKeyboard"
+            :active="isActive(rule, side)"
+            :label="`${rule.name}: ${sideLabel(side)}`"
+            @activate="activate(rule, side)"
+            @update:signs="update(index, { [side]: $event })"
+          />
         </div>
       </li>
     </ol>
@@ -172,6 +178,7 @@ import {
   PhArrowDown,
   PhArrowUp,
   PhDownloadSimple,
+  PhKeyboard,
   PhPlus,
   PhSelection,
   PhTrashSimple,
@@ -180,7 +187,7 @@ import {
 import { useTranslation } from 'i18next-vue';
 import { ref } from 'vue';
 
-import SyllableNeumeBox from '@/components/NeumeBoxSyllable.vue';
+import InterpretationSignEditor from '@/components/InterpretationSignEditor.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
@@ -193,13 +200,14 @@ import {
   createInterpretationRule,
   parseInterpretationFile,
   serializeInterpretationFile,
-  toPreviewNote,
 } from '@/services/audio/Interpretation';
+import type { NeumeKeyboard } from '@/services/NeumeKeyboard';
 
 const props = defineProps<{
   rules: InterpretationRule[];
   pageSetup: PageSetup;
   selectionSigns: InterpretationSign[];
+  neumeKeyboard: NeumeKeyboard;
 }>();
 
 const emit = defineEmits<{
@@ -209,6 +217,28 @@ const emit = defineEmits<{
 const { t } = useTranslation();
 
 const sides = ['written', 'soundsLike'] as const;
+type Side = (typeof sides)[number];
+
+// The one side of one rule that typing and the neume palette go to.
+const activeSide = ref<{ id: string; side: Side } | null>(null);
+
+function sideLabel(side: Side) {
+  return side === 'written'
+    ? t(($) => $.toolbar.interpretation.written, { ns: 'toolbar' })
+    : t(($) => $.toolbar.interpretation.soundsLike, { ns: 'toolbar' });
+}
+
+function isActive(rule: InterpretationRule, side: Side) {
+  return activeSide.value?.id === rule.id && activeSide.value.side === side;
+}
+
+function activate(rule: InterpretationRule, side: Side) {
+  activeSide.value = { id: rule.id, side };
+}
+
+function toggleActive(rule: InterpretationRule, side: Side) {
+  activeSide.value = isActive(rule, side) ? null : { id: rule.id, side };
+}
 const filePicker = ref<HTMLInputElement | null>(null);
 const importError = ref(false);
 
@@ -217,10 +247,10 @@ function addRule() {
     ns: 'toolbar',
     number: props.rules.length + 1,
   });
-  emit('update:rules', [
-    ...props.rules,
-    createInterpretationRule(name, [...props.selectionSigns]),
-  ]);
+  // A new rule starts empty, ready for typing its written neumes.
+  const rule = createInterpretationRule(name);
+  emit('update:rules', [...props.rules, rule]);
+  activeSide.value = { id: rule.id, side: 'written' };
 }
 
 function update(index: number, values: Partial<InterpretationRule>) {
@@ -273,19 +303,6 @@ async function importRules(event: Event) {
 </script>
 
 <style scoped>
-.side-label {
-  width: 5.5rem;
-  flex-shrink: 0;
-}
-
-.preview {
-  gap: 0.25rem;
-}
-
-.neume {
-  --zoom: 1;
-}
-
 @media (pointer: coarse) {
   .touch-target {
     min-width: 44px;

@@ -127,6 +127,46 @@ describe('applyInterpretation', () => {
     ) as NoteElement[];
     expect(result.quantitativeNeume).toBe(QuantitativeNeume.Petasti);
   });
+
+  it('matches a written combination of several signs only as a whole', () => {
+    const kentimataWithGorgon: InterpretationSign = {
+      ...sign(QuantitativeNeume.OligonPlusKentemata),
+      secondaryGorgonNeume: GorgonNeume.Gorgon_Top,
+    };
+    const rule = createInterpretationRule(
+      'Two signs',
+      [sign(QuantitativeNeume.Ison), kentimataWithGorgon],
+      [
+        sign(QuantitativeNeume.Ison),
+        sign(QuantitativeNeume.Oligon),
+        sign(QuantitativeNeume.Apostrophos, TimeNeume.Klasma_Top),
+      ],
+    );
+    const withGorgon = note(QuantitativeNeume.OligonPlusKentemata);
+    withGorgon.secondaryGorgonNeume = GorgonNeume.Gorgon_Top;
+    const withoutGorgon = note(QuantitativeNeume.OligonPlusKentemata);
+
+    const matched = applyInterpretation(
+      indexed([note(QuantitativeNeume.Ison), withGorgon]),
+      [rule],
+    ) as NoteElement[];
+    expect(matched.map((n) => n.quantitativeNeume)).toEqual([
+      QuantitativeNeume.Ison,
+      QuantitativeNeume.Oligon,
+      QuantitativeNeume.Apostrophos,
+    ]);
+    expect(matched[2].timeNeume).toBe(TimeNeume.Klasma_Top);
+    expect(matched.map((n) => n.index)).toEqual([0, 1, 1]);
+
+    const unmatched = applyInterpretation(
+      indexed([note(QuantitativeNeume.Ison), withoutGorgon]),
+      [rule],
+    ) as NoteElement[];
+    expect(unmatched.map((n) => n.quantitativeNeume)).toEqual([
+      QuantitativeNeume.Ison,
+      QuantitativeNeume.OligonPlusKentemata,
+    ]);
+  });
 });
 
 describe('interpretation playback', () => {

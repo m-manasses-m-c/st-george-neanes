@@ -183,7 +183,7 @@
     "import": "Impor",
     "export": "Ekspor",
     "importError": "Berkas itu bukan berkas interpretasi.",
-    "empty": "Belum ada aturan. Pilih beberapa neuma di partitur lalu tambahkan aturan.",
+    "empty": "Belum ada aturan. Tambahkan aturan, lalu ketik neume tertulis dan neume yang seharusnya dibunyikan.",
     "enabled": "Aturan aktif",
     "name": "Nama aturan",
     "namePlaceholder": "Nama aturan",
@@ -195,7 +195,15 @@
     "soundsLike": "Terdengar seperti",
     "noSigns": "Belum ada neuma",
     "useSelection": "Gunakan pilihan",
-    "useSelectionHint": "Gunakan neuma yang dipilih di partitur"
+    "useSelectionHint": "Gunakan neuma yang dipilih di partitur",
+    "typeNeumes": "Ketik neume",
+    "doneTyping": "Selesai",
+    "typeHint": "Ketik dengan papan ketik neume atau pilih neume di bawah.",
+    "signTools": "Tanda terpilih",
+    "moveSignLeft": "Geser tanda ke kiri",
+    "moveSignRight": "Geser tanda ke kanan",
+    "removeSign": "Hapus tanda",
+    "clearSigns": "Kosongkan"
   },
   "phone": {
     "score": "Partitur",

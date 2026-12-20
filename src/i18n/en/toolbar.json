@@ -183,7 +183,7 @@
     "import": "Import",
     "export": "Export",
     "importError": "That file is not an interpretation file.",
-    "empty": "No rules yet. Select some neumes in the score and add a rule.",
+    "empty": "No rules yet. Add a rule, then type the written neumes and the neumes they should sound like.",
     "enabled": "Rule enabled",
     "name": "Rule name",
     "namePlaceholder": "Rule name",
@@ -195,7 +195,15 @@
     "soundsLike": "Sounds like",
     "noSigns": "No neumes yet",
     "useSelection": "Use selection",
-    "useSelectionHint": "Use the neumes selected in the score"
+    "useSelectionHint": "Use the neumes selected in the score",
+    "typeNeumes": "Type neumes",
+    "doneTyping": "Done",
+    "typeHint": "Type with the neume keyboard or pick neumes below.",
+    "signTools": "Selected sign",
+    "moveSignLeft": "Move sign left",
+    "moveSignRight": "Move sign right",
+    "removeSign": "Remove sign",
+    "clearSigns": "Clear"
   },
   "phone": {
     "score": "Score",
