@@ -203,7 +203,10 @@
     "moveSignLeft": "Mută semnul la stânga",
     "moveSignRight": "Mută semnul la dreapta",
     "removeSign": "Elimină semnul",
-    "clearSigns": "Golește"
+    "clearSigns": "Golește",
+    "backToRules": "Înapoi la reguli",
+    "moreActions": "Mai multe acțiuni",
+    "pickHint": "Alegeți neume de mai jos, apoi atingeți un semn pentru a-l modifica."
   },
   "phone": {
     "score": "Partitură",

@@ -8233,6 +8233,8 @@ const [DefineContextualToolbar, ReuseContextualToolbar] =
   createReusableTemplate();
 const phoneTab = ref<PhoneTab>('score');
 const phoneEditTab = ref<PhoneEditTab>('neumes');
+// True while an interpretation rule is open on the phone, so its sheet grows.
+const phoneStyleEditing = ref(false);
 const phonePaneByTab: Record<PhoneTab, WorkspacePaneId | null> = {
   score: null,
   neumes: 'neume-selector',
@@ -10824,6 +10826,7 @@ function renderTabLabel(tab: Tab) {
       <WorkspaceDockLayout
         :phone="phoneLayout"
         :phone-pane="phonePane"
+        :phone-sheet-expanded="phoneTab === 'style' && phoneStyleEditing"
         :developer-pane-enabled="showDeveloperPanels"
         :pane-visibility="paneVisibility"
         :pane-layout="editorEnvironment.paneLayout"
@@ -10957,6 +10960,7 @@ function renderTabLabel(tab: Tab) {
             :selection-signs="interpretationSelectionSigns"
             :neume-keyboard="neumeKeyboard"
             @update:rules="updateInterpretationRules"
+            @editing-change="phoneStyleEditing = $event"
           />
         </template>
 

@@ -93,6 +93,7 @@ const props = defineProps<{
   // as a sheet below it (beside it in landscape), chosen by the editor.
   phone?: boolean;
   phonePane?: WorkspacePaneId | null;
+  phoneSheetExpanded?: boolean;
 }>();
 const emit = defineEmits<{
   (
@@ -1918,6 +1919,7 @@ watch(
       <section
         v-if="phonePane"
         class="phone-pane-sheet no-print"
+        :class="{ expanded: phoneSheetExpanded }"
         data-editor-shortcuts="ignore"
       >
         <slot name="phone-sheet-header" />
@@ -2035,9 +2037,21 @@ watch(
   flex: 1;
   overflow: auto;
 }
+/* A pane that needs room, such as an open interpretation rule, takes most
+   of the screen and leaves a strip of the score visible. */
+.phone-pane-sheet.expanded {
+  flex-basis: 86%;
+}
 @media (max-height: 520px) {
   .phone-workspace {
     flex-direction: row;
+  }
+  .phone-pane-sheet.expanded {
+    flex-basis: 72%;
+  }
+  /* Sideways, an expanded pane brings its own header; keep the height. */
+  .phone-pane-sheet.expanded :deep(.phone-sheet-header) {
+    display: none;
   }
   .phone-pane-sheet {
     flex-basis: 48%;

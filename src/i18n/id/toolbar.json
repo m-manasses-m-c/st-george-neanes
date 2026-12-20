@@ -203,7 +203,10 @@
     "moveSignLeft": "Geser tanda ke kiri",
     "moveSignRight": "Geser tanda ke kanan",
     "removeSign": "Hapus tanda",
-    "clearSigns": "Kosongkan"
+    "clearSigns": "Kosongkan",
+    "backToRules": "Kembali ke aturan",
+    "moreActions": "Tindakan lainnya",
+    "pickHint": "Pilih neume di bawah, lalu ketuk tanda untuk mengubahnya."
   },
   "phone": {
     "score": "Partitur",

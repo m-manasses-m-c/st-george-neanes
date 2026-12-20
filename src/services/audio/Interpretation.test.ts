@@ -1,7 +1,12 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import type { ScoreElement } from '@/models/Element';
-import { ModeKeyElement, NoteElement, TextBoxElement } from '@/models/Element';
+import {
+  MartyriaElement,
+  ModeKeyElement,
+  NoteElement,
+  TextBoxElement,
+} from '@/models/Element';
 import { GorgonNeume, QuantitativeNeume, TimeNeume } from '@/models/Neumes';
 import { Score } from '@/models/Score';
 import { SaveService } from '@/services/SaveService';
@@ -126,6 +131,98 @@ describe('applyInterpretation', () => {
       [first, second],
     ) as NoteElement[];
     expect(result.quantitativeNeume).toBe(QuantitativeNeume.Petasti);
+  });
+
+  describe('only the complete written pattern triggers a rule', () => {
+    // Written: oligon, apostrophos with gorgon, oligon.
+    const rule = createInterpretationRule(
+      'three signs',
+      [
+        sign(QuantitativeNeume.Oligon),
+        sign(QuantitativeNeume.Apostrophos, null, GorgonNeume.Gorgon_Top),
+        sign(QuantitativeNeume.Oligon),
+      ],
+      [sign(QuantitativeNeume.Petasti)],
+    );
+    const neumes = (elements: ScoreElement[]) =>
+      applyInterpretation(indexed(elements), [rule]).map((e) =>
+        e instanceof NoteElement ? e.quantitativeNeume : e.elementType,
+      );
+
+    it('leaves the notes alone when the last sign is missing', () => {
+      expect(
+        neumes([
+          note(QuantitativeNeume.Oligon),
+          note(QuantitativeNeume.Apostrophos, null, GorgonNeume.Gorgon_Top),
+        ]),
+      ).toEqual([QuantitativeNeume.Oligon, QuantitativeNeume.Apostrophos]);
+    });
+
+    it('leaves the notes alone when one sign is different', () => {
+      expect(
+        neumes([
+          note(QuantitativeNeume.Oligon),
+          note(QuantitativeNeume.Apostrophos, null, GorgonNeume.Gorgon_Top),
+          note(QuantitativeNeume.Ison),
+        ]),
+      ).toEqual([
+        QuantitativeNeume.Oligon,
+        QuantitativeNeume.Apostrophos,
+        QuantitativeNeume.Ison,
+      ]);
+    });
+
+    it('leaves the notes alone when a sign lacks its gorgon or has an extra klasma', () => {
+      expect(
+        neumes([
+          note(QuantitativeNeume.Oligon),
+          note(QuantitativeNeume.Apostrophos),
+          note(QuantitativeNeume.Oligon),
+        ]),
+      ).toEqual([
+        QuantitativeNeume.Oligon,
+        QuantitativeNeume.Apostrophos,
+        QuantitativeNeume.Oligon,
+      ]);
+      expect(
+        neumes([
+          note(QuantitativeNeume.Oligon),
+          note(QuantitativeNeume.Apostrophos, null, GorgonNeume.Gorgon_Top),
+          note(QuantitativeNeume.Oligon, TimeNeume.Klasma_Top),
+        ]),
+      ).toEqual([
+        QuantitativeNeume.Oligon,
+        QuantitativeNeume.Apostrophos,
+        QuantitativeNeume.Oligon,
+      ]);
+    });
+
+    it('changes only the matching notes inside a longer passage', () => {
+      expect(
+        neumes([
+          note(QuantitativeNeume.Ison),
+          note(QuantitativeNeume.Oligon),
+          note(QuantitativeNeume.Apostrophos, null, GorgonNeume.Gorgon_Top),
+          note(QuantitativeNeume.Oligon),
+          note(QuantitativeNeume.Oligon),
+        ]),
+      ).toEqual([
+        QuantitativeNeume.Ison,
+        QuantitativeNeume.Petasti,
+        QuantitativeNeume.Oligon,
+      ]);
+    });
+
+    it('does not match across a martyria in the middle', () => {
+      const result = neumes([
+        note(QuantitativeNeume.Oligon),
+        note(QuantitativeNeume.Apostrophos, null, GorgonNeume.Gorgon_Top),
+        new MartyriaElement(),
+        note(QuantitativeNeume.Oligon),
+      ]);
+      expect(result[0]).toBe(QuantitativeNeume.Oligon);
+      expect(result).toHaveLength(4);
+    });
   });
 
   it('matches a written combination of several signs only as a whole', () => {

@@ -2,6 +2,7 @@
   <!-- Keys typed anywhere in here edit this rule, never the score. -->
   <div
     class="sign-editor flex flex-col gap-2"
+    :class="{ 'sign-editor-phone': phone }"
     data-editor-shortcuts="ignore"
     @keydown="onKeydown"
     @keyup="onKeyup"
@@ -37,16 +38,18 @@
         class="self-center px-1 text-xs text-muted-foreground"
       >
         {{
-          active
-            ? t(($) => $.toolbar.interpretation.typeHint, { ns: 'toolbar' })
-            : t(($) => $.toolbar.interpretation.noSigns, { ns: 'toolbar' })
+          !active
+            ? t(($) => $.toolbar.interpretation.noSigns, { ns: 'toolbar' })
+            : phone
+              ? t(($) => $.toolbar.interpretation.pickHint, { ns: 'toolbar' })
+              : t(($) => $.toolbar.interpretation.typeHint, { ns: 'toolbar' })
         }}
       </span>
     </div>
 
     <template v-if="active">
       <div
-        class="flex flex-wrap items-center gap-1"
+        class="tools flex flex-wrap items-center gap-1"
         role="toolbar"
         :aria-label="
           t(($) => $.toolbar.interpretation.signTools, { ns: 'toolbar' })
@@ -181,6 +184,8 @@ const props = defineProps<{
   neumeKeyboard: NeumeKeyboard;
   active: boolean;
   label: string;
+  /** Phone layout: one scrolling row of signs and tools, palette below. */
+  phone?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -436,6 +441,69 @@ function onKeyup(event: KeyboardEvent) {
 </script>
 
 <style scoped>
+.sign-editor-phone {
+  min-height: 0;
+}
+
+.sign-editor-phone .strip {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  min-height: 4.5rem;
+  flex-shrink: 0;
+}
+
+.sign-editor-phone .neume {
+  --zoom: 1.35;
+}
+
+.sign-editor-phone .tools {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  flex-shrink: 0;
+  padding-bottom: 2px;
+  scrollbar-width: none;
+}
+
+.sign-editor-phone .tools > * {
+  flex-shrink: 0;
+}
+
+.sign-editor-phone .palette {
+  flex: 1;
+  min-height: 8rem;
+  max-height: none;
+}
+
+/* Phone held sideways: signs and tools on the left, palette on the right. */
+@media (max-height: 520px) {
+  .sign-editor-phone {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: 0.5rem;
+  }
+
+  .sign-editor-phone .strip {
+    min-height: 3.5rem;
+  }
+
+  .sign-editor-phone .neume {
+    --zoom: 1.1;
+  }
+
+  .sign-editor-phone .tools {
+    flex-wrap: wrap;
+    align-content: flex-start;
+    overflow: auto;
+  }
+
+  .sign-editor-phone .palette {
+    grid-column: 2;
+    grid-row: 1 / 3;
+    min-height: 0;
+  }
+}
+
 .strip {
   outline: none;
 }

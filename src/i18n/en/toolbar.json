@@ -203,7 +203,10 @@
     "moveSignLeft": "Move sign left",
     "moveSignRight": "Move sign right",
     "removeSign": "Remove sign",
-    "clearSigns": "Clear"
+    "clearSigns": "Clear",
+    "backToRules": "Back to rules",
+    "moreActions": "More actions",
+    "pickHint": "Pick neumes below, then tap a sign to change it."
   },
   "phone": {
     "score": "Score",
