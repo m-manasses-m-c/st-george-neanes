@@ -147,6 +147,15 @@ export class AudioService {
     const synth = this.getSynth();
     const isonSynth = this.getIsonSynth();
 
+    // On iPhone and iPad, web audio is silenced by the ring/silent switch
+    // unless the page says it plays media, like a music app.
+    const audioSession = (
+      navigator as Navigator & { audioSession?: { type: string } }
+    ).audioSession;
+    if (audioSession) {
+      audioSession.type = 'playback';
+    }
+
     await Tone.start();
 
     return { synth, isonSynth };

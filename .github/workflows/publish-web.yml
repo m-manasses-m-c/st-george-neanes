@@ -45,6 +45,13 @@ jobs:
           VITE_REPO_URL: https://github.com/${{ github.repository }}
           VITE_ISSUES_URL: https://github.com/${{ github.repository }}/issues
 
+      # The Android app downloads this to update itself without a new APK.
+      - name: Publish Android app update
+        run: node android/publishBundle.mjs dist
+        env:
+          VITE_REPO_URL: https://github.com/${{ github.repository }}
+          VITE_ISSUES_URL: https://github.com/${{ github.repository }}/issues
+
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v5.0.0
         with:

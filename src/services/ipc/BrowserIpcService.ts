@@ -20,9 +20,9 @@ import type {
 import type { Score as SavedScore } from '@/models/save/v1/Score';
 import type { Workspace } from '@/models/Workspace';
 import { SaveService } from '@/services/SaveService';
+import { downloadFile } from '@/utils/downloadFile';
 import { getFileNameFromPath } from '@/utils/getFileNameFromPath';
 
-import { saveAndroidDocument } from './androidDocuments';
 import type { IIpcService } from './IIpcService';
 
 function getErrorMessage(error: unknown) {
@@ -298,18 +298,7 @@ export class BrowserIpcService implements IIpcService {
   }
 
   private async downloadFile(downloadFileName: string, file: Blob) {
-    if (window.AndroidDocuments) {
-      return saveAndroidDocument(downloadFileName, file);
-    }
-    const a = document.createElement('a');
-    const url = URL.createObjectURL(file);
-
-    a.href = url;
-    a.download = downloadFileName;
-    a.click();
-
-    window.setTimeout(() => URL.revokeObjectURL(url), 0);
-    return true;
+    return downloadFile(downloadFileName, file);
   }
 
   public async paste(): Promise<ClipboardReplyArgs> {

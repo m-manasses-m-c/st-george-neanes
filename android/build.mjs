@@ -13,6 +13,8 @@ import { fileURLToPath } from 'node:url';
 
 import JSZip from 'jszip';
 
+import { appVersion } from './appVersion.mjs';
+
 process.chdir(fileURLToPath(new URL('../', import.meta.url)));
 const {
   ANDROID_HOME,
@@ -87,6 +89,8 @@ run(
   '--base',
   '/',
 );
+// The built-in editor's version, compared with downloadable updates.
+writeFileSync('dist/app-version.json', JSON.stringify(appVersion()));
 tool(
   'aapt2',
   'link',

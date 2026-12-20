@@ -97,3 +97,11 @@ app.provide(textSearchServiceKey, new TextSearchService());
 app.use(router);
 app.use(I18NextVue, { i18next });
 app.mount('#app');
+
+// Browsers may clear a website's storage when space runs low. The score
+// library lives there, so ask to keep it.
+void navigator.storage?.persist?.();
+
+// iPhone and iPad Safari zoom the whole page on pinch even when the page
+// handles pinch itself (the score zooms on its own).
+document.addEventListener('gesturestart', (event) => event.preventDefault());

@@ -5,6 +5,16 @@
         class="quick-actions chrome-toolbar-row chrome-toolbar-row-fit"
         loop
       >
+        <template v-if="libraryAvailable">
+          <ToolbarButton
+            class="chrome-button is-text"
+            @click="libraryHome.show()"
+            ><PhHouse />{{
+              $t(($) => $.toolbar.library.home, { ns: 'toolbar' })
+            }}</ToolbarButton
+          >
+          <ToolbarSeparator />
+        </template>
         <ToolbarButton
           class="chrome-button is-text"
           :aria-pressed="neumesVisible"
@@ -700,6 +710,7 @@ import {
   PhFloppyDisk,
   PhFolderOpen,
   PhGearFine,
+  PhHouse,
   PhImageSquare,
   PhMagnifyingGlass,
   PhNotePencil,
@@ -749,6 +760,7 @@ import {
   ToolbarToggleItem,
 } from '@/components/ui/toolbar';
 import { useEditorServices } from '@/composables/useEditorServices';
+import { libraryAvailable, useLibraryHome } from '@/composables/useLibraryHome';
 import { usePracticeTitle } from '@/composables/usePracticeTitle';
 import { LineBreakType } from '@/models/Element';
 import { EntryMode } from '@/models/EntryMode';
@@ -805,6 +817,7 @@ const tempoOptions: ButtonWithMenuOption[] = [
   },
 ];
 
+const libraryHome = useLibraryHome();
 const props = defineProps({
   practiceUnits: { type: Array as PropType<PracticeUnit[]>, required: true },
   currentUnit: { type: Object as PropType<PracticeUnit>, default: undefined },

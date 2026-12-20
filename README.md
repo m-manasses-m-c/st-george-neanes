@@ -17,6 +17,19 @@ this version is licensed under the [GNU GPL v3](LICENSE).
   tuning keep their pitch. Scores with the old Di default of 196 Hz follow
   your playback preferences.
 - The red light and dark themes share the vector mark in `icons/icon.svg`.
+- The web, Android and iOS versions open on a home page with a score library:
+  folders and subfolders, search, sorting, and import of `.byz`, `.byzx`
+  and PDF scores. Library scores save themselves as you edit; Save puts the
+  open score in the library and Save As downloads a file. The library lives
+  in the browser's storage on each device, so download scores you want to
+  keep elsewhere.
+
+## iPhone and iPad
+
+Open the website in Safari, tap Share, then Add to Home Screen. It then opens
+full screen like an app, works offline and updates itself. A native App Store
+app is not part of this repository: it would need an Apple Developer account
+and a Mac (or a macOS build service) to build and sign.
 
 ## Android
 
@@ -25,6 +38,15 @@ WebView on Android 8.0 or newer. Open and Save use the system document picker.
 Choose a destination each time you save. The PDF button opens a PDF picker.
 On touch screens, swipe across the toolbar for more commands and switch tools
 using the tabs below or beside the score. Tap Play to start audio.
+
+The app updates itself without a new APK. Each push to `master` publishes
+`app-bundle.zip` and `app-bundle.json` next to the website
+(`android/publishBundle.mjs`). On launch the app downloads a newer bundle in
+the background, checks its SHA-256, and offers to restart into it; otherwise it
+is used from the next launch. If a downloaded version fails to start, the app
+falls back to the editor built into the APK. Only bundles with `minShell` at
+or below the app's `SHELL_VERSION` are installed, so raise both when the
+editor starts to need new native features, then ship a new APK.
 
 ### Debug APK on Windows
 

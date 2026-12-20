@@ -1,7 +1,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="io.github.mmanassesmc.stgeorgeneanes"
-    android:versionCode="1" android:versionName="0.5.59">
+    android:versionCode="2" android:versionName="0.5.59">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35" />
+    <!-- Only used to download newer versions of the editor. -->
+    <uses-permission android:name="android.permission.INTERNET" />
     <application android:label="@string/app_name" android:icon="@mipmap/ic_launcher"
         android:theme="@android:style/Theme.Material.Light.NoActionBar"
         android:allowBackup="false" android:usesCleartextTraffic="false">

@@ -93,6 +93,11 @@ import { Spinner } from '@/components/ui/spinner';
 import WorkspaceDockLayout from '@/components/WorkspaceDockLayout.vue';
 import { useEditorServices } from '@/composables/useEditorServices';
 import { useFootnoteProperties } from '@/composables/useFootnoteProperties';
+import type {
+  LibraryNewArgs,
+  LibraryOpenArgs,
+} from '@/composables/useLibraryHome';
+import { LibraryEvents, useLibraryHome } from '@/composables/useLibraryHome';
 import {
   type LiveLayoutTrial,
   useLiveWorkspaceLayout,
@@ -270,6 +275,10 @@ import {
   LayoutService,
   type OverlayDiagnosticsContext,
 } from '@/services/LayoutService';
+import {
+  createDocument as createLibraryDocument,
+  writeDocument as writeLibraryDocument,
+} from '@/services/library/LibraryStore';
 import { createParagraphStyleUpdateCommands } from '@/services/paragraphStyles';
 import {
   classifyRecoveryCandidates,
@@ -511,6 +520,7 @@ const paneVisibility = ref(
 const editorPreferencesHydrated = ref(false);
 const isDevelopment = ref(import.meta.env.DEV);
 const isBrowser = ref(!isElectron());
+const libraryHome = useLibraryHome();
 const isLoading = ref(true);
 const isDraggingPdf = ref(false);
 let pdfDragDepth = 0;
@@ -1826,6 +1836,10 @@ onMounted(() => {
   EventBus.$on(IpcMainChannels.CloseApplication, onCloseApplication);
 
   EventBus.$on(IpcMainChannels.FileMenuNewScore, onFileMenuNewScore);
+  EventBus.$on(LibraryEvents.Open, onLibraryOpen);
+  EventBus.$on(LibraryEvents.New, onLibraryNew);
+  EventBus.$on(LibraryEvents.Renamed, onLibraryRenamed);
+  EventBus.$on(LibraryEvents.Deleted, onLibraryDeleted);
   EventBus.$on(IpcMainChannels.FileMenuOpenScore, onFileMenuOpenScore);
   EventBus.$on(IpcMainChannels.FileMenuPrint, onFileMenuPrint);
   EventBus.$on(IpcMainChannels.FileMenuSave, onFileMenuSave);
@@ -1952,6 +1966,10 @@ onBeforeUnmount(() => {
   EventBus.$off(IpcMainChannels.CloseApplication, onCloseApplication);
 
   EventBus.$off(IpcMainChannels.FileMenuNewScore, onFileMenuNewScore);
+  EventBus.$off(LibraryEvents.Open, onLibraryOpen);
+  EventBus.$off(LibraryEvents.New, onLibraryNew);
+  EventBus.$off(LibraryEvents.Renamed, onLibraryRenamed);
+  EventBus.$off(LibraryEvents.Deleted, onLibraryDeleted);
   EventBus.$off(IpcMainChannels.FileMenuOpenScore, onFileMenuOpenScore);
   EventBus.$off(IpcMainChannels.FileMenuPrint, onFileMenuPrint);
   EventBus.$off(IpcMainChannels.FileMenuSave, onFileMenuSave);
@@ -3867,6 +3885,10 @@ const toolbarInteractionKeyCodes = new Set([
 type WorkspaceTabNavigationDirection = 'previous' | 'next';
 
 function isEditorShortcutIgnored(event: KeyboardEvent) {
+  // The home page covers the editor.
+  if (libraryHome.visible.value) {
+    return true;
+  }
   return (
     event.target instanceof Element &&
     (event.target.closest('[data-editor-shortcuts="ignore"]') != null ||
@@ -5932,12 +5954,17 @@ function persistLayoutRecovery() {
       filePath: currentFilePath.value,
       tempFileName: selectedWorkspace.value.tempFileName,
       hasUnsavedChanges: hasUnsavedChanges.value,
+      libraryId: selectedWorkspace.value.libraryId,
     } as WorkspaceLocalStorage;
 
     localStorage.setItem(
       `workspace-${selectedWorkspace.value.id}`,
       JSON.stringify(workspaceLocalStorage),
     );
+
+    if (selectedWorkspace.value.libraryId != null && hasUnsavedChanges.value) {
+      scheduleLibrarySave(selectedWorkspace.value as Workspace);
+    }
   } else {
     if (selectedWorkspace.value.hasUnsavedChanges) {
       scheduleRecoverySnapshot(selectedWorkspace.value);
@@ -5966,6 +5993,7 @@ async function load() {
             repairedFootnoteReferences;
           workspace.filePath = localStorageWorkspace.filePath;
           workspace.tempFileName = localStorageWorkspace.tempFileName;
+          workspace.libraryId = localStorageWorkspace.libraryId ?? null;
           workspace.score = score;
 
           addWorkspace(workspace);
@@ -6246,6 +6274,13 @@ async function closeWorkspaceImpl(workspace: Workspace) {
   let savedDuringClose = false;
 
   flushPendingRichTextEditors(workspace);
+
+  // A library score saves itself, so closing it never asks.
+  if (workspace.libraryId != null && workspace.hasUnsavedChanges) {
+    clearTimeout(librarySaveTimers.get(workspace.id));
+    librarySaveTimers.delete(workspace.id);
+    await saveToLibrary(workspace);
+  }
 
   if (workspace.hasUnsavedChanges) {
     prepareWorkspaceForSerialization(workspace);
@@ -8618,6 +8653,156 @@ function onFileMenuNewScore() {
   save();
 }
 
+// Library scores save themselves shortly after each change.
+const librarySaveTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
+function scheduleLibrarySave(workspace: Workspace) {
+  clearTimeout(librarySaveTimers.get(workspace.id));
+  librarySaveTimers.set(
+    workspace.id,
+    setTimeout(() => {
+      librarySaveTimers.delete(workspace.id);
+      void saveToLibrary(workspace);
+    }, 800),
+  );
+}
+
+async function saveToLibrary(workspace: Workspace) {
+  const libraryId = workspace.libraryId;
+  if (libraryId == null) {
+    return false;
+  }
+  if (workspace === selectedWorkspace.value) {
+    flushPendingRichTextEditors(workspace);
+  }
+  const data = JSON.stringify(SaveService.SaveScoreToJson(workspace.score));
+  if (!(await writeLibraryDocument(libraryId, data))) {
+    // Deleted from the library while open: keep it as an unsaved score.
+    workspace.libraryId = null;
+    return false;
+  }
+  // Edits made while saving are saved on the next change.
+  if (
+    workspace.libraryId === libraryId &&
+    JSON.stringify(SaveService.SaveScoreToJson(workspace.score)) === data
+  ) {
+    workspace.hasUnsavedChanges = false;
+    if (workspace === selectedWorkspace.value) {
+      persistLayoutRecovery();
+    }
+  }
+  return true;
+}
+
+// The untouched "Untitled" score the editor starts with, which a score
+// opened from the home page replaces.
+function blankStartingWorkspace() {
+  return workspaces.value.length === 1 &&
+    workspaces.value[0].filePath == null &&
+    workspaces.value[0].libraryId == null &&
+    !workspaces.value[0].hasUnsavedChanges
+    ? (workspaces.value[0] as Workspace)
+    : null;
+}
+
+function addLibraryWorkspace(workspace: Workspace) {
+  const blank = blankStartingWorkspace();
+  addAndSelectWorkspace(workspace);
+  if (blank != null) {
+    detachWorkspace(blank);
+    localStorage.removeItem(`workspace-${blank.id}`);
+  }
+  libraryHome.hide();
+}
+
+function onLibraryOpen(args: LibraryOpenArgs) {
+  const existing = workspaces.value.find((x) => x.libraryId === args.id);
+  if (existing != null) {
+    selectedWorkspace.value = existing as Workspace;
+    libraryHome.hide();
+    return;
+  }
+
+  try {
+    const { score, repairedFootnoteReferences } =
+      SaveService.LoadScoreFromJsonWithRepairs(JSON.parse(args.data));
+    const workspace = new Workspace();
+    workspace.libraryId = args.id;
+    workspace.tempFileName = args.name;
+    workspace.hasUnsavedChanges = repairedFootnoteReferences;
+    workspace.score = score;
+    addLibraryWorkspace(workspace);
+    selectedElement.value = null;
+  } catch (error) {
+    showOpenFailedToast(error);
+  }
+}
+
+async function onLibraryNew(args: LibraryNewArgs) {
+  try {
+    const score = createDefaultScore();
+    const document = await createLibraryDocument(
+      t(($) => $.toolbar.library.untitledScore, { ns: 'toolbar' }),
+      args.folderId,
+      JSON.stringify(SaveService.SaveScoreToJson(score)),
+    );
+    const workspace = new Workspace();
+    workspace.libraryId = document.id;
+    workspace.tempFileName = document.name;
+    workspace.score = score;
+    addLibraryWorkspace(workspace);
+    selectedElement.value =
+      score.staff.elements[score.staff.elements.length - 1];
+    save();
+  } catch (error) {
+    showOpenFailedToast(error);
+  }
+}
+
+function onLibraryRenamed(args: { id: string; name: string }) {
+  for (const workspace of workspaces.value) {
+    if (workspace.libraryId === args.id) {
+      workspace.tempFileName = args.name;
+    }
+  }
+}
+
+function onLibraryDeleted(args: { ids: string[] }) {
+  for (const workspace of workspaces.value) {
+    if (workspace.libraryId != null && args.ids.includes(workspace.libraryId)) {
+      workspace.libraryId = null;
+      workspace.hasUnsavedChanges = true;
+    }
+  }
+}
+
+// Browser, Android and iOS: Save keeps the score in the home page library.
+async function saveWorkspaceToLibrary(workspace: Workspace) {
+  if (workspace.libraryId == null) {
+    const document = await createLibraryDocument(
+      workspace.filePath != null
+        ? getFileNameFromPath(workspace.filePath).replace(/\.byzx?$/i, '')
+        : workspace.tempFileName,
+      null,
+      JSON.stringify(SaveService.SaveScoreToJson(workspace.score)),
+    );
+    workspace.libraryId = document.id;
+    workspace.tempFileName = document.name;
+    workspace.filePath = null;
+  }
+  clearTimeout(librarySaveTimers.get(workspace.id));
+  await saveToLibrary(workspace);
+  toast.success(
+    t(($) => $.toast.editor.saveSuccess, { ns: 'toast' }),
+    {
+      description: t(($) => $.toolbar.library.savedToLibrary, {
+        ns: 'toolbar',
+        name: workspace.tempFileName,
+      }),
+    },
+  );
+}
+
 async function onFileMenuOpenScore(args: FileMenuOpenScoreArgs) {
   if (!dialogOpen.value && args.success) {
     openScore(args);
@@ -9560,7 +9745,9 @@ async function onFileMenuSave() {
   const workspace = selectedWorkspace.value;
 
   try {
-    if (workspace.filePath != null) {
+    if (isBrowser.value) {
+      await saveWorkspaceToLibrary(workspace as Workspace);
+    } else if (workspace.filePath != null) {
       const result = await saveWorkspace(workspace);
       if (result.success) {
         toast.success(
@@ -10406,6 +10593,7 @@ function removeWorkspace(workspace: Workspace) {
     } else {
       // TODO support closing all workspaces
       onFileMenuNewScore();
+      libraryHome.show();
     }
   }
 }

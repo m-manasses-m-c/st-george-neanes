@@ -157,7 +157,29 @@ const onElectronUpdateError = (args?: UpdateErrorArgs) => {
   );
 };
 
+// The Android app downloads newer editors by itself. Tell it this one
+// started fine, and offer to switch when a newer one is ready.
+function onAndroidUpdateReady() {
+  toast.success(
+    t(($) => $.toast.update.downloaded, { ns: 'toast' }),
+    {
+      id: 'android-update-ready',
+      duration: Infinity,
+      action: {
+        label: t(($) => $.toast.update.restartNow, { ns: 'toast' }),
+        onClick: () => window.AndroidDocuments?.restart?.(),
+      },
+      cancel: {
+        label: t(($) => $.toast.update.later, { ns: 'toast' }),
+      },
+    },
+  );
+}
+
 onMounted(() => {
+  window.AndroidDocuments?.ready?.();
+  window.addEventListener('android-update-ready', onAndroidUpdateReady);
+
   if (window.ipcRenderer == null) {
     return;
   }
@@ -172,6 +194,7 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+  window.removeEventListener('android-update-ready', onAndroidUpdateReady);
   EventBus.$off(IpcMainChannels.UpdateAvailable, onElectronUpdateAvailable);
   EventBus.$off(
     IpcMainChannels.UpdateDownloadStarted,

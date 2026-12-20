@@ -492,7 +492,6 @@ import {
   PhXCircle,
 } from '@phosphor-icons/vue';
 import { useTranslation } from 'i18next-vue';
-import JSZip from 'jszip';
 import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue';
 import { toast } from 'vue-sonner';
 
@@ -534,6 +533,7 @@ import {
   type BrowserRecentFile,
   BrowserRecentFilesService,
 } from '@/services/BrowserRecentFilesService';
+import { readScoreFile } from '@/utils/readScoreFile';
 
 const props = defineProps<{
   canCopyElementLink: boolean;
@@ -825,21 +825,6 @@ async function openScoreFile(file: File, filePath = file.name) {
     filePath,
     success: true,
   } as FileMenuOpenScoreArgs);
-}
-
-async function readScoreFile(file: File) {
-  if (file.name.toLowerCase().endsWith('.byz')) {
-    const zip = await JSZip.loadAsync(file);
-    const scoreFile = zip.file(/\.(byzx)$/)[0];
-
-    if (scoreFile == null) {
-      throw new Error('Could not find a .byzx score inside the .byz file.');
-    }
-
-    return await scoreFile.async('text');
-  }
-
-  return await file.text();
 }
 
 function resetFileSelector(selector: HTMLInputElement | null) {

@@ -1,3 +1,15 @@
+/* iPhone and iPad: Safari zooms into any text field smaller than 16px when
+   it gets focus, which throws the layout off. */
+@supports (-webkit-touch-callout: none) {
+  @media (pointer: coarse) {
+    input,
+    select,
+    textarea {
+      font-size: max(16px, 1em);
+    }
+  }
+}
+
 @media screen and (pointer: coarse) {
   /* The score handles pinch itself, so the browser never zooms the app's
      toolbars and panes. One-finger scrolling still works everywhere. */
@@ -54,6 +66,11 @@
     height: 100dvh;
     padding: env(safe-area-inset-top) env(safe-area-inset-right)
       env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+  /* On phones the bottom bars reach into the home indicator area and pad
+     themselves, so the app does not pad the bottom a second time. */
+  .phone-layout #app {
+    padding-bottom: 0;
   }
   :root,
   .dark {

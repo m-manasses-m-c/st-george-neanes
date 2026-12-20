@@ -13,6 +13,7 @@ import {
   PhFloppyDisk,
   PhFolderOpen,
   PhGear,
+  PhHouse,
   PhInfo,
   PhList,
   PhMagnifyingGlass,
@@ -32,6 +33,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { libraryAvailable, useLibraryHome } from '@/composables/useLibraryHome';
 import { EventBus } from '@/eventBus';
 import type {
   CloseWorkspacesArgs,
@@ -57,6 +59,8 @@ const emit = defineEmits<{
   (event: 'export-pdf'): void;
 }>();
 
+const libraryHome = useLibraryHome();
+
 function send(channel: IpcMainChannels, args?: unknown) {
   EventBus.$emit(channel, args);
 }
@@ -80,6 +84,15 @@ const itemClass = 'min-h-11 gap-3 text-sm';
 
 <template>
   <header class="phone-top-bar no-print" data-editor-shortcuts="ignore">
+    <button
+      v-if="libraryAvailable"
+      type="button"
+      class="phone-icon-button"
+      :aria-label="$t(($) => $.toolbar.library.home, { ns: 'toolbar' })"
+      @click="libraryHome.show()"
+    >
+      <PhHouse class="size-6" />
+    </button>
     <DropdownMenu>
       <DropdownMenuTrigger as-child>
         <button

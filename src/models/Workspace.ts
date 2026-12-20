@@ -70,6 +70,8 @@ export class Workspace {
   private _score: Score = new Score();
   public filePath: string | null = null;
   public tempFileName: string = '';
+  // The score's id in the home page library (browser, Android, iOS).
+  public libraryId: string | null = null;
   public isRecovered: boolean = false;
   public sourceMtimeMs: number | null = null;
   public sourceSize: number | null = null;
@@ -202,4 +204,5 @@ export interface WorkspaceLocalStorage {
   filePath: string | null;
   tempFileName: string;
   hasUnsavedChanges: boolean;
+  libraryId?: string | null;
 }

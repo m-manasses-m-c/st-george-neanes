@@ -84,7 +84,9 @@ export default defineConfig(({ command, mode }) => {
             ],
             manifest: {
               name: "St. George Neane's",
-              short_name: "St. George Neane's",
+              short_name: 'St. George',
+              display: 'standalone',
+              background_color: '#ffffff',
               description: 'A Byzantine Chant Scorewriter',
               theme_color: '#a41426',
               icons: [

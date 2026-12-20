@@ -14,6 +14,8 @@ export function usePhoneLayout() {
     const media = window.matchMedia(phoneQuery);
     const update = () => {
       phone.value = isTouchDevice() && media.matches;
+      // Lets app.css hand the bottom safe area to the phone's bottom bars.
+      document.documentElement.classList.toggle('phone-layout', phone.value);
     };
     update();
     media.addEventListener('change', update);
