@@ -749,6 +749,7 @@ import {
   ToolbarToggleItem,
 } from '@/components/ui/toolbar';
 import { useEditorServices } from '@/composables/useEditorServices';
+import { usePracticeTitle } from '@/composables/usePracticeTitle';
 import { LineBreakType } from '@/models/Element';
 import { EntryMode } from '@/models/EntryMode';
 import { TempoSign } from '@/models/Neumes';
@@ -917,25 +918,7 @@ const loopLabel = computed(() =>
 const pickerLabel = computed(() =>
   t(($) => $.dialog.playbackSettings.pickExercise, { ns: 'dialog' }),
 );
-function practiceTitle(title: string) {
-  if (/^\d+[.)]?$/.test(title)) {
-    return t(($) => $.dialog.playbackSettings.exerciseNumber, {
-      ns: 'dialog',
-      number: parseInt(title),
-    });
-  }
-  const example = title.match(/^(= )?#(\d+)$/);
-  if (example) {
-    return (
-      (example[1] ?? '') +
-      t(($) => $.dialog.playbackSettings.exampleNumber, {
-        ns: 'dialog',
-        number: Number(example[2]),
-      })
-    );
-  }
-  return title;
-}
+const practiceTitle = usePracticeTitle();
 function pickExercise(event: Event) {
   const select = event.target as HTMLSelectElement;
   emit('pick-exercise', props.practiceUnits[select.selectedIndex - 1]);

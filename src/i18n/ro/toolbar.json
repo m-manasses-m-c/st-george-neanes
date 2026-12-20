@@ -196,5 +196,33 @@
     "noSigns": "Încă nu există neume",
     "useSelection": "Folosește selecția",
     "useSelectionHint": "Folosește neumele selectate în partitură"
+  },
+  "phone": {
+    "score": "Partitură",
+    "neumes": "Neume",
+    "lyrics": "Text",
+    "style": "Stil",
+    "settings": "Setări",
+    "menu": "Meniu",
+    "more": "Mai mult",
+    "documents": "Documente deschise",
+    "selected": "Selectat",
+    "insert": "Inserare",
+    "selectHint": "Atingeți o neumă din partitură pentru a o edita.",
+    "previousUnit": "Unitatea anterioară",
+    "nextUnit": "Unitatea următoare",
+    "units": "Unitățile lecției",
+    "playbackOptions": "Opțiuni de redare",
+    "allPlaybackSettings": "Toate setările de redare",
+    "modeKey": "Cheia glasului",
+    "martyria": "Martirie",
+    "textBox": "Casetă de text",
+    "richText": "Text formatat",
+    "dropCap": "Inițială",
+    "image": "Imagine",
+    "lineBreak": "Sfârșit de rând",
+    "pageBreak": "Sfârșit de pagină",
+    "delete": "Ștergere",
+    "close": "Închidere"
   }
 }

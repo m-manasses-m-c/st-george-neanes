@@ -196,5 +196,33 @@
     "noSigns": "Belum ada neuma",
     "useSelection": "Gunakan pilihan",
     "useSelectionHint": "Gunakan neuma yang dipilih di partitur"
+  },
+  "phone": {
+    "score": "Partitur",
+    "neumes": "Neuma",
+    "lyrics": "Lirik",
+    "style": "Gaya",
+    "settings": "Pengaturan",
+    "menu": "Menu",
+    "more": "Lainnya",
+    "documents": "Dokumen terbuka",
+    "selected": "Terpilih",
+    "insert": "Sisipkan",
+    "selectHint": "Ketuk neuma di partitur untuk mengeditnya.",
+    "previousUnit": "Unit sebelumnya",
+    "nextUnit": "Unit berikutnya",
+    "units": "Unit pelajaran",
+    "playbackOptions": "Opsi pemutaran",
+    "allPlaybackSettings": "Semua pengaturan pemutaran",
+    "modeKey": "Kunci mode",
+    "martyria": "Martyria",
+    "textBox": "Kotak teks",
+    "richText": "Teks kaya",
+    "dropCap": "Huruf awal",
+    "image": "Gambar",
+    "lineBreak": "Ganti baris",
+    "pageBreak": "Ganti halaman",
+    "delete": "Hapus",
+    "close": "Tutup"
   }
 }

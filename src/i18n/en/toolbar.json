@@ -196,5 +196,33 @@
     "noSigns": "No neumes yet",
     "useSelection": "Use selection",
     "useSelectionHint": "Use the neumes selected in the score"
+  },
+  "phone": {
+    "score": "Score",
+    "neumes": "Neumes",
+    "lyrics": "Lyrics",
+    "style": "Style",
+    "settings": "Settings",
+    "menu": "Menu",
+    "more": "More",
+    "documents": "Open documents",
+    "selected": "Selected",
+    "insert": "Insert",
+    "selectHint": "Tap a neume in the score to edit it.",
+    "previousUnit": "Previous unit",
+    "nextUnit": "Next unit",
+    "units": "Lesson units",
+    "playbackOptions": "Playback options",
+    "allPlaybackSettings": "All playback settings",
+    "modeKey": "Mode key",
+    "martyria": "Martyria",
+    "textBox": "Text box",
+    "richText": "Rich text",
+    "dropCap": "Drop cap",
+    "image": "Image",
+    "lineBreak": "Line break",
+    "pageBreak": "Page break",
+    "delete": "Delete",
+    "close": "Close"
   }
 }

@@ -8,6 +8,7 @@ import {
   PhX,
   PhXCircle,
 } from '@phosphor-icons/vue';
+import { createReusableTemplate } from '@vueuse/core';
 import { getFontEmbedCSS, toPng } from 'html-to-image';
 import i18next from 'i18next';
 import { useTranslation } from 'i18next-vue';
@@ -57,6 +58,11 @@ import NeumeComboSelector from '@/components/NeumeComboSelector.vue';
 import NeumeSelector from '@/components/NeumeSelector.vue';
 import PageSetupDialog from '@/components/PageSetupDialog.vue';
 import ParagraphStylesDialog from '@/components/ParagraphStylesDialog.vue';
+import PhoneBottomNav from '@/components/phone/PhoneBottomNav.vue';
+import PhoneInsertGrid from '@/components/phone/PhoneInsertGrid.vue';
+import PhonePlaybackBar from '@/components/phone/PhonePlaybackBar.vue';
+import type { PhoneEditTab, PhoneTab } from '@/components/phone/phoneTab';
+import PhoneTopBar from '@/components/phone/PhoneTopBar.vue';
 import PlaybackSettingsDialog from '@/components/PlaybackSettingsDialog.vue';
 import type { InspectorContext } from '@/components/properties/InspectorContext';
 import PropertiesPane from '@/components/properties/PropertiesPane.vue';
@@ -92,6 +98,7 @@ import {
   useLiveWorkspaceLayout,
 } from '@/composables/useLiveWorkspaceLayout';
 import { useNeumeCombinations } from '@/composables/useNeumeCombinations';
+import { usePhoneLayout } from '@/composables/usePhoneLayout';
 import { useResizeObserver } from '@/composables/useResizeObserver';
 import {
   clearActiveEditor,
@@ -8218,6 +8225,80 @@ const interpretationSelectionSigns = computed(() => {
 const practiceLoop = ref(false);
 watch(practiceLoop, (enabled) => audioService.setPracticeLoop(enabled));
 
+// Phone layout: a separate interface for small touch screens. The score
+// fills the screen, playback sits at the bottom, and the side panes open one
+// at a time as a sheet chosen from the bottom tabs.
+const phoneLayout = usePhoneLayout();
+const [DefineContextualToolbar, ReuseContextualToolbar] =
+  createReusableTemplate();
+const phoneTab = ref<PhoneTab>('score');
+const phoneEditTab = ref<PhoneEditTab>('neumes');
+const phonePaneByTab: Record<PhoneTab, WorkspacePaneId | null> = {
+  score: null,
+  neumes: 'neume-selector',
+  lyrics: 'lyrics',
+  style: 'interpretation',
+  settings: 'properties',
+};
+const phonePane = computed(() =>
+  phoneLayout.value ? phonePaneByTab[phoneTab.value] : null,
+);
+const phoneTabTitle = computed(() => {
+  switch (phoneTab.value) {
+    case 'neumes':
+      return t(($) => $.toolbar.phone.neumes, { ns: 'toolbar' });
+    case 'lyrics':
+      return t(($) => $.toolbar.phone.lyrics, { ns: 'toolbar' });
+    case 'style':
+      return t(($) => $.toolbar.phone.style, { ns: 'toolbar' });
+    default:
+      return t(($) => $.toolbar.phone.settings, { ns: 'toolbar' });
+  }
+});
+const phoneDocuments = computed(() =>
+  workspaces.value.map((workspace) => ({
+    id: workspace.id,
+    label: getFileName(workspace as Workspace),
+  })),
+);
+const hasContextualToolbar = computed(() =>
+  [
+    'neume',
+    'martyria',
+    'mode-key',
+    'lyrics',
+    'text-box',
+    'rich-text-box',
+    'annotation',
+    'drop-cap',
+  ].includes(inspectorContext.value.kind),
+);
+// Tapping an element on the score opens the edit sheet on its Selected tab.
+// Selections made by the app itself (opening a file, jumping to a lesson
+// unit, playback) do not, so only a selection right after a tap counts.
+let phoneScoreTapTime = -Infinity;
+function onPhoneScorePointerDown() {
+  phoneScoreTapTime = performance.now();
+}
+watch(selectedElement, (element) => {
+  if (
+    !phoneLayout.value ||
+    element == null ||
+    performance.now() - phoneScoreTapTime > 1000 ||
+    audioService.state !== AudioState.Stopped ||
+    phoneTab.value !== 'score'
+  ) {
+    return;
+  }
+  phoneTab.value = 'neumes';
+  phoneEditTab.value = 'selected';
+});
+watch(phoneTab, (tab, previous) => {
+  if (tab === 'neumes' && previous !== 'neumes') {
+    phoneEditTab.value = hasContextualToolbar.value ? 'selected' : 'neumes';
+  }
+});
+
 function playExercise(unit: PracticeUnit | undefined = currentUnit.value) {
   if (unit) {
     void playAudio(unit);
@@ -10644,6 +10725,7 @@ function renderTabLabel(tab: Tab) {
     />
     <FileMenuBar
       v-if="showFileMenuBar"
+      v-show="!phoneLayout"
       class="no-print"
       :can-copy-element-link="canCopyElementLink"
       :can-navigate-workspace-tabs="canNavigateWorkspaceTabs"
@@ -10654,7 +10736,19 @@ function renderTabLabel(tab: Tab) {
       :zoom-fit-mode="zoomFitMode"
       @import-pdf="pdfPicker?.click()"
     />
+    <PhoneTopBar
+      v-if="phoneLayout"
+      :title="getFileName(selectedWorkspace)"
+      :documents="phoneDocuments"
+      :selected-id="selectedWorkspaceId"
+      :can-undo="canUndo"
+      :can-redo="canRedo"
+      @select-document="selectedWorkspaceId = $event"
+      @import-pdf="pdfPicker?.click()"
+      @export-pdf="isBrowser ? onClickPrintScore() : onFileMenuExportAsPdf()"
+    />
     <ToolbarMain
+      v-if="!phoneLayout"
       v-model:practice-loop="practiceLoop"
       v-model:picking-range-end="pickingRangeEnd"
       :can-start-range="
@@ -10722,7 +10816,14 @@ function renderTabLabel(tab: Tab) {
       @open-playback-settings="openPlaybackSettingsDialog"
     />
     <div class="content">
+      <PhoneBottomNav
+        v-if="phoneLayout"
+        v-model="phoneTab"
+        class="phone-nav-rail"
+      />
       <WorkspaceDockLayout
+        :phone="phoneLayout"
+        :phone-pane="phonePane"
         :developer-pane-enabled="showDeveloperPanels"
         :pane-visibility="paneVisibility"
         :pane-layout="editorEnvironment.paneLayout"
@@ -10730,8 +10831,71 @@ function renderTabLabel(tab: Tab) {
         @pane-visibility-change="onPaneVisibilityChange"
         @layout-change="onPaneLayoutChange"
       >
+        <template #phone-sheet-header>
+          <div class="phone-sheet-header">
+            <div class="phone-sheet-grip" />
+            <div class="phone-sheet-title-row">
+              <div
+                v-if="phoneTab === 'neumes'"
+                class="phone-segmented"
+                role="tablist"
+              >
+                <button
+                  v-for="tab in ['selected', 'neumes', 'insert'] as const"
+                  :key="tab"
+                  type="button"
+                  role="tab"
+                  :aria-selected="phoneEditTab === tab"
+                  @click="phoneEditTab = tab"
+                >
+                  {{ $t(($) => $.toolbar.phone[tab], { ns: 'toolbar' }) }}
+                </button>
+              </div>
+              <h2 v-else class="phone-sheet-title">{{ phoneTabTitle }}</h2>
+              <button
+                type="button"
+                class="phone-sheet-close"
+                :aria-label="
+                  $t(($) => $.toolbar.phone.close, { ns: 'toolbar' })
+                "
+                @click="phoneTab = 'score'"
+              >
+                <PhX class="size-5" />
+              </button>
+            </div>
+          </div>
+        </template>
+
         <template #neume-selector>
+          <template v-if="phoneLayout">
+            <div
+              v-if="phoneEditTab === 'selected'"
+              id="phone-edit-toolbar"
+              class="phone-edit-toolbar"
+            >
+              <ReuseContextualToolbar v-if="hasContextualToolbar" />
+              <p v-else class="phone-empty-hint">
+                {{ $t(($) => $.toolbar.phone.selectHint, { ns: 'toolbar' }) }}
+              </p>
+            </div>
+            <PhoneInsertGrid
+              v-else-if="phoneEditTab === 'insert'"
+              :can-insert-page-break="isMainStaff"
+              :has-selection="selectedElement != null"
+              @mode-key="onFileMenuInsertModeKey"
+              @martyria="addAutoMartyria()"
+              @text-box="onFileMenuInsertTextBox()"
+              @rich-text-box="onFileMenuInsertRichTextBox"
+              @drop-cap="addDropCap(false)"
+              @annotation="onFileMenuInsertAnnotation"
+              @image="onClickAddImage"
+              @line-break="toggleLineBreak(null)"
+              @page-break="togglePageBreak"
+              @delete="deleteSelectedElement"
+            />
+          </template>
           <NeumeSelector
+            v-if="!phoneLayout || phoneEditTab === 'neumes'"
             class="neume-selector"
             :page-setup="score.pageSetup"
             :neume-keyboard="neumeKeyboard"
@@ -10827,7 +10991,11 @@ function renderTabLabel(tab: Tab) {
 
         <template #center>
           <div class="page-container chrome-paper-canvas">
-            <div ref="workspaceTabStripRef" class="workspace-tab-strip-host">
+            <div
+              v-show="!phoneLayout"
+              ref="workspaceTabStripRef"
+              class="workspace-tab-strip-host"
+            >
               <ContextMenu>
                 <ContextMenuTrigger
                   as="div"
@@ -10917,6 +11085,7 @@ function renderTabLabel(tab: Tab) {
                 <div
                   ref="pageBackgroundRef"
                   class="page-background chrome-paper-canvas"
+                  @pointerdown.capture="onPhoneScorePointerDown"
                   @scroll="throttled.onScroll"
                   @wheel="onPageBackgroundWheel"
                   @touchstart="onPageBackgroundTouchStart"
@@ -11040,147 +11209,140 @@ function renderTabLabel(tab: Tab) {
         </template>
       </WorkspaceDockLayout>
     </div>
+    <!-- Defined once, drawn under the score on larger screens and inside the
+    phone edit sheet on phones. -->
+    <DefineContextualToolbar>
+      <div class="contextual-toolbar-panel flex-none w-full min-w-0">
+        <template v-if="inspectorContext.kind === 'neume'">
+          <ToolbarNeume
+            :key="`toolbar-neume-${selectedWorkspace.id}-${inspectorContext.element.id}`"
+            :element="inspectorContext.element"
+            :page-setup="score.pageSetup"
+            :neume-keyboard="neumeKeyboard"
+            :inner-neume="toolbarInnerNeume"
+            @update="updateNoteAndSave(inspectorContext.element, $event)"
+            @update:inner-neume="toolbarInnerNeume = $event"
+            @update:accidental="setAccidental(inspectorContext.element, $event)"
+            @update:secondary-accidental="
+              setSecondaryAccidental(inspectorContext.element, $event)
+            "
+            @update:tertiary-accidental="
+              setTertiaryAccidental(inspectorContext.element, $event)
+            "
+            @update:fthora="setFthoraNote(inspectorContext.element, $event)"
+            @update:secondary-fthora="
+              setSecondaryFthora(inspectorContext.element, $event)
+            "
+            @update:tertiary-fthora="
+              setTertiaryFthora(inspectorContext.element, $event)
+            "
+            @update:gorgon="setGorgon(inspectorContext.element, $event)"
+            @update:secondary-gorgon="
+              setSecondaryGorgon(inspectorContext.element, $event)
+            "
+            @update:klasma="setKlasma(inspectorContext.element)"
+            @update:time="setTimeNeume(inspectorContext.element, $event)"
+            @update:expression="
+              setVocalExpression(inspectorContext.element, $event)
+            "
+            @update:measure-bar="
+              setMeasureBarNote(inspectorContext.element, $event)
+            "
+            @update:measure-number="
+              setMeasureNumber(inspectorContext.element, $event)
+            "
+            @update:ison="setIson(inspectorContext.element, $event)"
+            @update:tie="setTie(inspectorContext.element, $event)"
+            @open-syllable-positioning-dialog="openSyllablePositioningDialog"
+          />
+        </template>
+        <template v-else-if="inspectorContext.kind === 'martyria'">
+          <ToolbarMartyria
+            :element="inspectorContext.element"
+            :page-setup="score.pageSetup"
+            :neume-keyboard="neumeKeyboard"
+            :inner-neume="toolbarInnerNeume"
+            :layout-revision="toolbarMartyriaLayoutRevision"
+            @update="updateMartyria(inspectorContext.element, $event)"
+            @update:inner-neume="toolbarInnerNeume = $event"
+            @update:fthora="setFthoraMartyria(inspectorContext.element, $event)"
+            @update:tempo-left="
+              setMartyriaTempoLeft(inspectorContext.element, $event)
+            "
+            @update:tempo="setMartyriaTempo(inspectorContext.element, $event)"
+            @update:tempo-right="
+              setMartyriaTempoRight(inspectorContext.element, $event)
+            "
+            @update:measure-bar="
+              setMeasureBarMartyria(inspectorContext.element, $event)
+            "
+            @update:quantitative-neume="
+              setMartyriaQuantitativeNeume(inspectorContext.element, $event)
+            "
+          />
+        </template>
+        <template v-else-if="inspectorContext.kind === 'mode-key'">
+          <ToolbarModeKey
+            :element="inspectorContext.element"
+            @update="updateModeKey(inspectorContext.element, $event)"
+            @update:tempo="setModeKeyTempo(inspectorContext.element, $event)"
+            @open-mode-key-dialog="openModeKeyDialog"
+          />
+        </template>
+        <template v-else-if="inspectorContext.kind === 'lyrics'">
+          <ToolbarLyrics
+            :element="inspectorContext.element"
+            :fonts="fonts"
+            :paragraph-styles="score.paragraphStyles"
+            @update="updateNoteAndSave(inspectorContext.element, $event)"
+            @insert:special-character="insertSpecialCharacter"
+          />
+        </template>
+        <template v-else-if="inspectorContext.kind === 'text-box'">
+          <ToolbarTextBox
+            :element="inspectorContext.element"
+            :fonts="fonts"
+            :paragraph-styles="score.paragraphStyles"
+            @update="updateTextBox(inspectorContext.element, $event)"
+            @insert:gorthmikon="insertGorthmikon"
+            @insert:pelastikon="insertPelastikon"
+          />
+        </template>
+        <template v-else-if="inspectorContext.kind === 'rich-text-box'">
+          <RichTextToolbar
+            :element="inspectorContext.element"
+            :page-setup="score.pageSetup"
+            :fonts="fonts"
+            :paragraph-styles="score.paragraphStyles"
+            :fallback-paragraph-style="
+              inspectorContext.element.inline
+                ? resolvedDefaultLyricsStyle
+                : resolvedDefaultParagraphStyle
+            "
+          />
+        </template>
+        <template v-else-if="inspectorContext.kind === 'annotation'">
+          <RichTextToolbar
+            :element="inspectorContext.element"
+            :page-setup="score.pageSetup"
+            :fonts="fonts"
+            :paragraph-styles="score.paragraphStyles"
+            :fallback-paragraph-style="resolvedAnnotationStyle"
+          />
+        </template>
+        <template v-else-if="inspectorContext.kind === 'drop-cap'">
+          <ToolbarDropCap
+            :element="inspectorContext.element"
+            :fonts="fonts"
+            :paragraph-styles="score.paragraphStyles"
+            @update="updateDropCap(inspectorContext.element, $event)"
+          />
+        </template>
+      </div>
+    </DefineContextualToolbar>
+    <ReuseContextualToolbar v-if="hasContextualToolbar && !phoneLayout" />
     <div
-      v-if="
-        inspectorContext.kind === 'neume' ||
-        inspectorContext.kind === 'martyria' ||
-        inspectorContext.kind === 'mode-key' ||
-        inspectorContext.kind === 'lyrics' ||
-        inspectorContext.kind === 'text-box' ||
-        inspectorContext.kind === 'rich-text-box' ||
-        inspectorContext.kind === 'annotation' ||
-        inspectorContext.kind === 'drop-cap'
-      "
-      class="contextual-toolbar-panel flex-none w-full min-w-0"
-    >
-      <template v-if="inspectorContext.kind === 'neume'">
-        <ToolbarNeume
-          :key="`toolbar-neume-${selectedWorkspace.id}-${inspectorContext.element.id}`"
-          :element="inspectorContext.element"
-          :page-setup="score.pageSetup"
-          :neume-keyboard="neumeKeyboard"
-          :inner-neume="toolbarInnerNeume"
-          @update="updateNoteAndSave(inspectorContext.element, $event)"
-          @update:inner-neume="toolbarInnerNeume = $event"
-          @update:accidental="setAccidental(inspectorContext.element, $event)"
-          @update:secondary-accidental="
-            setSecondaryAccidental(inspectorContext.element, $event)
-          "
-          @update:tertiary-accidental="
-            setTertiaryAccidental(inspectorContext.element, $event)
-          "
-          @update:fthora="setFthoraNote(inspectorContext.element, $event)"
-          @update:secondary-fthora="
-            setSecondaryFthora(inspectorContext.element, $event)
-          "
-          @update:tertiary-fthora="
-            setTertiaryFthora(inspectorContext.element, $event)
-          "
-          @update:gorgon="setGorgon(inspectorContext.element, $event)"
-          @update:secondary-gorgon="
-            setSecondaryGorgon(inspectorContext.element, $event)
-          "
-          @update:klasma="setKlasma(inspectorContext.element)"
-          @update:time="setTimeNeume(inspectorContext.element, $event)"
-          @update:expression="
-            setVocalExpression(inspectorContext.element, $event)
-          "
-          @update:measure-bar="
-            setMeasureBarNote(inspectorContext.element, $event)
-          "
-          @update:measure-number="
-            setMeasureNumber(inspectorContext.element, $event)
-          "
-          @update:ison="setIson(inspectorContext.element, $event)"
-          @update:tie="setTie(inspectorContext.element, $event)"
-          @open-syllable-positioning-dialog="openSyllablePositioningDialog"
-        />
-      </template>
-      <template v-else-if="inspectorContext.kind === 'martyria'">
-        <ToolbarMartyria
-          :element="inspectorContext.element"
-          :page-setup="score.pageSetup"
-          :neume-keyboard="neumeKeyboard"
-          :inner-neume="toolbarInnerNeume"
-          :layout-revision="toolbarMartyriaLayoutRevision"
-          @update="updateMartyria(inspectorContext.element, $event)"
-          @update:inner-neume="toolbarInnerNeume = $event"
-          @update:fthora="setFthoraMartyria(inspectorContext.element, $event)"
-          @update:tempo-left="
-            setMartyriaTempoLeft(inspectorContext.element, $event)
-          "
-          @update:tempo="setMartyriaTempo(inspectorContext.element, $event)"
-          @update:tempo-right="
-            setMartyriaTempoRight(inspectorContext.element, $event)
-          "
-          @update:measure-bar="
-            setMeasureBarMartyria(inspectorContext.element, $event)
-          "
-          @update:quantitative-neume="
-            setMartyriaQuantitativeNeume(inspectorContext.element, $event)
-          "
-        />
-      </template>
-      <template v-else-if="inspectorContext.kind === 'mode-key'">
-        <ToolbarModeKey
-          :element="inspectorContext.element"
-          @update="updateModeKey(inspectorContext.element, $event)"
-          @update:tempo="setModeKeyTempo(inspectorContext.element, $event)"
-          @open-mode-key-dialog="openModeKeyDialog"
-        />
-      </template>
-      <template v-else-if="inspectorContext.kind === 'lyrics'">
-        <ToolbarLyrics
-          :element="inspectorContext.element"
-          :fonts="fonts"
-          :paragraph-styles="score.paragraphStyles"
-          @update="updateNoteAndSave(inspectorContext.element, $event)"
-          @insert:special-character="insertSpecialCharacter"
-        />
-      </template>
-      <template v-else-if="inspectorContext.kind === 'text-box'">
-        <ToolbarTextBox
-          :element="inspectorContext.element"
-          :fonts="fonts"
-          :paragraph-styles="score.paragraphStyles"
-          @update="updateTextBox(inspectorContext.element, $event)"
-          @insert:gorthmikon="insertGorthmikon"
-          @insert:pelastikon="insertPelastikon"
-        />
-      </template>
-      <template v-else-if="inspectorContext.kind === 'rich-text-box'">
-        <RichTextToolbar
-          :element="inspectorContext.element"
-          :page-setup="score.pageSetup"
-          :fonts="fonts"
-          :paragraph-styles="score.paragraphStyles"
-          :fallback-paragraph-style="
-            inspectorContext.element.inline
-              ? resolvedDefaultLyricsStyle
-              : resolvedDefaultParagraphStyle
-          "
-        />
-      </template>
-      <template v-else-if="inspectorContext.kind === 'annotation'">
-        <RichTextToolbar
-          :element="inspectorContext.element"
-          :page-setup="score.pageSetup"
-          :fonts="fonts"
-          :paragraph-styles="score.paragraphStyles"
-          :fallback-paragraph-style="resolvedAnnotationStyle"
-        />
-      </template>
-      <template v-else-if="inspectorContext.kind === 'drop-cap'">
-        <ToolbarDropCap
-          :element="inspectorContext.element"
-          :fonts="fonts"
-          :paragraph-styles="score.paragraphStyles"
-          @update="updateDropCap(inspectorContext.element, $event)"
-        />
-      </template>
-    </div>
-    <div
-      v-if="statusBarIsVisible"
+      v-if="statusBarIsVisible && !phoneLayout"
       class="status-bar flex w-full flex-none items-center gap-2 chrome-toolbar-surface p-1"
     >
       <ButtonGroup>
@@ -11230,6 +11392,23 @@ function renderTabLabel(tab: Tab) {
         </ButtonGroupText>
       </ButtonGroup>
     </div>
+    <template v-if="phoneLayout">
+      <PhonePlaybackBar
+        v-model:loop="practiceLoop"
+        :audio-state="audioService.state"
+        :units="practiceUnits"
+        :current-unit="currentUnit"
+        :mode="audioOptions.mode"
+        :speed="audioOptions.speed"
+        @play="playAudio()"
+        @stop="stopAudio"
+        @pick-unit="pickExercise"
+        @update:mode="updatePlaybackMode"
+        @update:speed="updateAudioOptionsSpeed"
+        @open-settings="openPlaybackSettingsDialog"
+      />
+      <PhoneBottomNav v-model="phoneTab" class="phone-nav-bottom" />
+    </template>
     <FootnotePropertiesDialog
       v-if="footnotePropertiesDialogIsOpen && editedFootnote !== undefined"
       v-model:open="footnotePropertiesDialogIsOpen"
@@ -11624,6 +11803,75 @@ function renderTabLabel(tab: Tab) {
   min-width: 0;
   min-height: 0;
   overflow: hidden;
+}
+
+/* Phone layout. The bottom tabs move to a left rail on landscape phones. */
+@media (max-height: 520px) {
+  .phone-nav-bottom {
+    display: none;
+  }
+}
+@media (min-height: 521px) {
+  .phone-nav-rail {
+    display: none;
+  }
+}
+.phone-sheet-header {
+  flex: none;
+  padding: 4px 8px 6px;
+}
+.phone-sheet-grip {
+  width: 36px;
+  height: 4px;
+  margin: 2px auto 6px;
+  border-radius: 2px;
+  background: var(--border);
+}
+.phone-sheet-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.phone-sheet-title {
+  flex: 1;
+  padding-inline-start: 8px;
+  font-size: 1rem;
+  font-weight: 600;
+}
+.phone-sheet-close {
+  display: inline-flex;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+}
+.phone-segmented {
+  display: flex;
+  flex: 1;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--muted);
+}
+.phone-segmented button {
+  flex: 1;
+  min-height: 38px;
+  border-radius: 8px;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--muted-foreground);
+}
+.phone-segmented button[aria-selected='true'] {
+  color: var(--foreground);
+  background: var(--background);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 12%);
+}
+.phone-empty-hint {
+  padding: 24px 16px;
+  text-align: center;
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
 }
 
 .neume-selector {

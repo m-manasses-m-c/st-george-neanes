@@ -89,6 +89,10 @@ const props = defineProps<{
   layoutResetCounter: number;
   paneLayout: EditorPaneLayout | null;
   paneVisibility: WorkspacePaneVisibility;
+  // Phone layout: the score fills the screen and one pane at a time opens
+  // as a sheet below it (beside it in landscape), chosen by the editor.
+  phone?: boolean;
+  phonePane?: WorkspacePaneId | null;
 }>();
 const emit = defineEmits<{
   (
@@ -1909,7 +1913,20 @@ watch(
     panes keep the void-space move handle instead of Dockview 7's dedicated
     blank floating titlebar. -->
     <!-- The theme is explicit because Dockview's fallback is a dark Abyss theme. -->
-    <div v-if="touchLayout" class="touch-workspace">
+    <div v-if="phone" class="phone-workspace">
+      <div class="touch-score"><slot name="center" /></div>
+      <section
+        v-if="phonePane"
+        class="phone-pane-sheet no-print"
+        data-editor-shortcuts="ignore"
+      >
+        <slot name="phone-sheet-header" />
+        <div class="phone-pane-body chrome-dock-pane" :data-pane-id="phonePane">
+          <slot :name="phonePane" />
+        </div>
+      </section>
+    </div>
+    <div v-else-if="touchLayout" class="touch-workspace">
       <div class="touch-score"><slot name="center" /></div>
       <aside
         v-if="activePane"
@@ -1995,6 +2012,40 @@ watch(
 }
 .touch-pane {
   overflow: auto;
+}
+.phone-workspace,
+.phone-pane-sheet,
+.phone-pane-body {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+.phone-workspace {
+  flex: 1;
+}
+.phone-pane-sheet {
+  flex: 0 0 46%;
+  background: var(--chrome-panel);
+  border-top: 1px solid var(--chrome-separator);
+  border-radius: 16px 16px 0 0;
+  box-shadow: 0 -4px 16px rgb(0 0 0 / 10%);
+}
+.phone-pane-body {
+  flex: 1;
+  overflow: auto;
+}
+@media (max-height: 520px) {
+  .phone-workspace {
+    flex-direction: row;
+  }
+  .phone-pane-sheet {
+    flex-basis: 48%;
+    border-top: 0;
+    border-inline-start: 1px solid var(--chrome-separator);
+    border-radius: 0;
+    box-shadow: none;
+  }
 }
 @media (orientation: landscape), (min-width: 900px) {
   .touch-workspace {
