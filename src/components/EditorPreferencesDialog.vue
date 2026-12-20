@@ -332,7 +332,6 @@ import {
   PhSun,
 } from '@phosphor-icons/vue';
 import type { BasicColorSchema } from '@vueuse/core';
-import { useColorMode } from '@vueuse/core';
 import { useTranslation } from 'i18next-vue';
 import type { PropType } from 'vue';
 import { computed, nextTick, ref, useTemplateRef, watch } from 'vue';
@@ -368,6 +367,7 @@ import {
 import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { useAppColorMode } from '@/composables/useAppColorMode';
 import { supportedLocales } from '@/i18n';
 import { ButtonMenuMode, EditorPreferences } from '@/models/EditorPreferences';
 import { getTempoSignLabelSelector } from '@/models/NeumeI18nMappings';
@@ -398,7 +398,7 @@ const preferencesForm = useTemplateRef<HTMLFormElement>('preferencesForm');
 const form = ref(cloneEditorPreferences(props.options));
 const LANGUAGE_SYSTEM_DEFAULT_VALUE = '__system_default__';
 const { t } = useTranslation();
-const colorMode = useColorMode();
+const colorMode = useAppColorMode();
 const colorModeValue = ref<BasicColorSchema>(colorMode.store.value);
 const languageSelectValue = computed({
   get() {
@@ -474,7 +474,7 @@ function resetToSystemDefaults() {
     form.value.language = defaults.language;
     form.value.buttonMenuMode = defaults.buttonMenuMode;
   } else if (section.value === 'appearance') {
-    colorModeValue.value = 'auto';
+    colorModeValue.value = 'light';
   } else if (section.value === 'editing') {
     form.value.tempoDefaults = defaults.tempoDefaults;
   } else if (section.value === 'advanced') {

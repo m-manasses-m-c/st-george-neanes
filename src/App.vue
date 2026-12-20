@@ -5,38 +5,27 @@
   <div class="toaster-wrapper contents">
     <Toaster />
   </div>
-  <div v-if="updateExists" class="update-notification">
-    {{ t(($) => $.toast.update.available, { ns: 'toast' }) }}
-    <button class="ok" @click="refreshApp">
-      {{ t(($) => $.toast.update.update, { ns: 'toast' }) }}
-    </button>
-    <button class="cancel" @click="updateExists = false">
-      {{ t(($) => $.toast.update.notNow, { ns: 'toast' }) }}
-    </button>
-  </div>
 </template>
 
 <script setup lang="ts">
-import { useColorMode } from '@vueuse/core';
 import { useTranslation } from 'i18next-vue';
-import { onBeforeUnmount, onMounted, ref } from 'vue';
+import { onBeforeUnmount, onMounted } from 'vue';
 import { toast } from 'vue-sonner';
 
 import { Toaster } from '@/components/ui/sonner';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { useAppColorMode } from '@/composables/useAppColorMode';
 import { EventBus } from '@/eventBus';
 import type { UpdateAvailableArgs, UpdateErrorArgs } from '@/ipc/ipcChannels';
 import { IpcMainChannels, IpcRendererChannels } from '@/ipc/ipcChannels';
 
-const registration = ref<ServiceWorkerRegistration | null>(null);
-const updateExists = ref(false);
 const electronUpdateAvailableToastId = 'electron-update-available';
 const electronUpdateDownloadingToastId = 'electron-update-downloading';
 const electronUpdateDownloadedToastId = 'electron-update-downloaded';
 const electronUpdateErrorToastId = 'electron-update-error';
 const { t } = useTranslation();
 
-useColorMode();
+useAppColorMode();
 
 async function downloadElectronUpdate() {
   try {
@@ -143,10 +132,6 @@ function showElectronUpdateErrorToast(args: UpdateErrorArgs) {
 }
 
 if (navigator.serviceWorker) {
-  document.addEventListener('swUpdated', onUpdateAvailable as EventListener, {
-    once: true,
-  });
-
   let refreshing = false;
 
   navigator.serviceWorker.addEventListener('controllerchange', () => {
@@ -155,18 +140,6 @@ if (navigator.serviceWorker) {
       refreshing = true;
     }
   });
-}
-
-function onUpdateAvailable(event: CustomEvent) {
-  registration.value = event.detail;
-  updateExists.value = true;
-}
-
-function refreshApp() {
-  updateExists.value = false;
-  if (registration.value?.waiting) {
-    registration.value.waiting.postMessage({ type: 'SKIP_WAITING' });
-  }
 }
 
 const onElectronUpdateAvailable = (args?: UpdateAvailableArgs) =>
@@ -210,27 +183,3 @@ onBeforeUnmount(() => {
 </script>
 
 <style src="@/assets/app.css"></style>
-
-<style scoped>
-.update-notification {
-  position: absolute;
-  bottom: 0;
-
-  background-color: darkslategray;
-  color: white;
-
-  padding: 1rem;
-
-  cursor: default;
-}
-
-.update-notification button {
-  padding: 0.5rem;
-}
-
-.update-notification button.ok {
-  background-color: var(--primary);
-  color: var(--primary-foreground);
-  margin: 0 0.75rem;
-}
-</style>

@@ -8,7 +8,6 @@ import {
   PhEye,
   PhX,
 } from '@phosphor-icons/vue';
-import { useColorMode } from '@vueuse/core';
 import type {
   ContextMenuItem,
   DockviewApi,
@@ -43,6 +42,7 @@ import {
 } from 'vue';
 
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { useAppColorMode } from '@/composables/useAppColorMode';
 import type { EditorPaneLayout } from '@/models/EditorEnvironment';
 import type {
   MenuSelector,
@@ -194,7 +194,7 @@ const maxFloatingPaneHeightRatio = 0.75;
 // single center overlay/drop, instead of edge split zones around the perimeter.
 const centerOnlyDropTargetZones: Position[] = ['center'];
 const { i18next, t } = useTranslation();
-const colorMode = useColorMode();
+const colorMode = useAppColorMode();
 const dockviewTheme = computed(() =>
   colorMode.state.value === 'dark' ? themeDark : themeLight,
 );

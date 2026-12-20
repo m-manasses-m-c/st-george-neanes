@@ -20,10 +20,10 @@ if (import.meta.env.PROD && !isElectron() && !window.AndroidDocuments) {
       console.log('New content is downloading.');
     },
     updated(registration: ServiceWorkerRegistration) {
-      console.log('New content is available; please refresh.');
-      document.dispatchEvent(
-        new CustomEvent('swUpdated', { detail: registration }),
-      );
+      // A new version takes over as soon as it is downloaded; App.vue
+      // reloads the page when the controlling service worker changes.
+      console.log('New content is available; updating.');
+      registration.waiting?.postMessage({ type: 'SKIP_WAITING' });
     },
     offline() {
       console.log(

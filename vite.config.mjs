@@ -70,6 +70,10 @@ export default defineConfig(({ command, mode }) => {
             registerType: null, // We'll inject the service worker ourselves
             workbox: {
               maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
+              // Activate a new version right away instead of waiting for
+              // every open tab to close, so updates reach users promptly.
+              skipWaiting: true,
+              clientsClaim: true,
             },
             includeAssets: [
               'favicon-32.png',
