@@ -16,6 +16,7 @@ import {
   Note,
   QuantitativeNeume,
   TempoSign,
+  TimeNeume,
 } from '../../models/Neumes';
 import { Scale, ScaleNote } from '../../models/Scales';
 import {
@@ -1236,5 +1237,75 @@ describe('practice playback', () => {
     expect(all.map((e) => e.duration)).toEqual([0.5, 0.25, 0.5]);
     expect(play(elements, a)).toEqual([all[0]]);
     expect(play(elements, b).map((e) => e.elementIndex)).toEqual([6, 7]);
+  });
+});
+
+describe('klasma and gorgon', () => {
+  const Q = QuantitativeNeume;
+  function note(
+    quantity: QuantitativeNeume,
+    { klasma = false, gorgon = false, vareia = false } = {},
+  ) {
+    const element = new NoteElement();
+    element.quantitativeNeume = quantity;
+    element.timeNeume = klasma ? TimeNeume.Klasma_Top : null;
+    element.gorgonNeume = gorgon ? GorgonNeume.Gorgon_Top : null;
+    element.vareia = vareia;
+    return element;
+  }
+  function beats(elements: ScoreElement[]) {
+    elements.forEach((element, index) => (element.index = index));
+    return new PlaybackService()
+      .computePlaybackSequence(elements, getDefaultWorkspaceOptions(), false)
+      .map((e) => (e.duration * e.bpm) / 60);
+  }
+
+  it.each([
+    {
+      name: 'a klasma followed by a gorgon',
+      notes: [
+        note(Q.Apostrophos, { klasma: true }),
+        note(Q.Oligon, { gorgon: true }),
+        note(Q.Ison),
+      ],
+      beats: [1.5, 0.5, 1],
+    },
+    {
+      name: 'a klasma and a gorgon on the same neume',
+      notes: [
+        note(Q.Ison),
+        note(Q.Oligon, { klasma: true, gorgon: true }),
+        note(Q.Ison),
+      ],
+      beats: [0.5, 1.5, 1],
+    },
+    {
+      // Reported passage: ison, apostrophos, oligon with klasma and gorgon.
+      name: 'the first reported passage',
+      notes: [
+        note(Q.Ison, { vareia: true }),
+        note(Q.Apostrophos),
+        note(Q.Oligon, { klasma: true, gorgon: true }),
+        note(Q.Oligon),
+        note(Q.Elaphron),
+        note(Q.Apostrophos, { klasma: true }),
+      ],
+      beats: [1, 0.5, 1.5, 1, 1, 2],
+    },
+    {
+      // Reported passage: two neumes carrying both a klasma and a gorgon.
+      name: 'the second reported passage',
+      notes: [
+        note(Q.Oligon),
+        note(Q.Apostrophos, { vareia: true }),
+        note(Q.Apostrophos, { klasma: true, gorgon: true }),
+        note(Q.Apostrophos),
+        note(Q.Oligon, { klasma: true, gorgon: true }),
+        note(Q.Elaphron, { klasma: true }),
+      ],
+      beats: [1, 0.5, 1.5, 0.5, 1.5, 2],
+    },
+  ])('plays $name', ({ notes, beats: expected }) => {
+    expect(beats(notes)).toEqual(expected);
   });
 });
