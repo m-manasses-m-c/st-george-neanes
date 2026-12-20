@@ -1074,7 +1074,6 @@ defineExpose({
 }
 
 .rich-text-editor.multipanel {
-  outline: 1px dotted black;
   box-sizing: border-box;
   min-width: 2.5rem;
 }
@@ -1100,14 +1099,13 @@ defineExpose({
   flex-direction: column;
 }
 
-.inline-container,
-.rich-text-editor.single {
-  outline: 1px dotted black;
-}
-
-.selected .inline-container,
-.selected .rich-text-editor.single {
-  outline: 1px solid goldenrod;
+@media screen {
+  .selected .inline-container,
+  .selected .rich-text-editor.single,
+  .selected .rich-text-editor.multipanel,
+  .rich-text-editor.multipanel:focus-within {
+    outline: 1px solid goldenrod;
+  }
 }
 
 .rich-text-editor.scrollable {

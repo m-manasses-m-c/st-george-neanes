@@ -10,7 +10,6 @@ import {
   TextBoxElement,
 } from '../../models/Element';
 import {
-  Accidental,
   Fthora,
   GorgonNeume,
   Ison,
@@ -19,10 +18,12 @@ import {
   TempoSign,
 } from '../../models/Neumes';
 import { Scale, ScaleNote } from '../../models/Scales';
-import type { PlaybackOptions } from './PlaybackService';
-import { PlaybackService, selectTracks } from './PlaybackService';
+import {
+  createPlaybackOptions,
+  PlaybackService,
+  selectTracks,
+} from './PlaybackService';
 import { getPracticeUnits } from './Practice';
-import { readFrequencyVou } from './tuning';
 expect.extend({ toBeDeepCloseTo, toMatchCloseTo });
 
 describe('PlaybackService', () => {
@@ -1028,14 +1029,24 @@ it.each(['both', 'melody', 'ison'] as const)(
   },
 );
 
-it('migrates a custom diatonic tuning once and prefers the new field', () => {
-  expect(
-    readFrequencyVou({ frequencyDi: 196, diatonicIntervals: [10, 10, 10] }),
-  ).toBeCloseTo(196 / 2 ** (22 / 72), 10);
-  expect(readFrequencyVou({ frequencyDi: 196, frequencyVou: 144 })).toBe(144);
+it('uses the default Vou for legacy default preferences', () => {
+  const options = createPlaybackOptions({ frequencyDi: 196 });
+  expect(options.frequencyVou).toBe(440);
+  expect(options).not.toHaveProperty('frequencyDi');
 });
 
-it('anchors Vou and keeps the diatonic steps to Ga and Di', () => {
+it('migrates custom Di preferences once and prefers explicit Vou', () => {
+  const options = createPlaybackOptions({
+    frequencyDi: 220,
+    diatonicIntervals: [10, 10, 10],
+  });
+  expect(options.frequencyVou).toBeCloseTo(220 / 2 ** (22 / 72), 10);
+  expect(
+    createPlaybackOptions({ frequencyDi: 220, frequencyVou: 432 }).frequencyVou,
+  ).toBe(432);
+});
+
+it('anchors the default Vou at 440 Hz and keeps the diatonic steps to Ga and Di', () => {
   const events = new PlaybackService().computePlaybackSequence(
     [
       getModeKey(1, Scale.Diatonic, ScaleNote.Vou),
@@ -1043,51 +1054,18 @@ it('anchors Vou and keeps the diatonic steps to Ga and Di', () => {
       getNote(QuantitativeNeume.Oligon),
       getNote(QuantitativeNeume.Oligon),
     ],
-    { ...getDefaultWorkspaceOptions(), frequencyVou: 144 },
+    createPlaybackOptions(),
     true,
   );
   expect(events.map((e) => e.frequency)).toBeDeepCloseTo(
-    [144, 144 * 2 ** (8 / 72), 144 * 2 ** (20 / 72)],
+    [440, 440 * 2 ** (8 / 72), 440 * 2 ** (20 / 72)],
     8,
   );
 });
 
 function getDefaultWorkspaceOptions() {
-  return {
-    mode: 'both',
-    useLegetos: false,
-    useDefaultAttractionZo: true,
-    // Preserve the historic Di = 196 Hz fixtures.
-    frequencyVou: 196 / 2 ** (20 / 72),
-    speed: 1,
-
-    diatonicIntervals: [12, 10, 8],
-    hardChromaticIntervals: [6, 20, 4],
-    softChromaticIntervals: [8, 14, 8],
-    legetosIntervals: [8, 10, 12],
-    zygosIntervals: [18, 4, 16, 4],
-    zygosLegetosIntervals: [18, 4, 20, 4],
-    spathiIntervals: [20, 4, 4, 14],
-    klitonIntervals: [14, 12, 4],
-
-    defaultAttractionZoMoria: -4,
-    defaultAttractionKeMoria: 5,
-
-    volumeIson: -4,
-    volumeMelody: 0,
-
-    alterationMultipliers: [0.5, 0.25, 0.75],
-    alterationMoriaMap: {
-      [Accidental.Flat_2_Right]: -2,
-      [Accidental.Flat_4_Right]: -4,
-      [Accidental.Flat_6_Right]: -6,
-      [Accidental.Flat_8_Right]: -8,
-      [Accidental.Sharp_2_Left]: 2,
-      [Accidental.Sharp_4_Left]: 4,
-      [Accidental.Sharp_6_Left]: 6,
-      [Accidental.Sharp_8_Left]: 8,
-    },
-  } as PlaybackOptions;
+  // Preserve the historic Di = 196 Hz fixtures.
+  return createPlaybackOptions({ frequencyVou: 196 / 2 ** (20 / 72) });
 }
 
 function getModeKey(

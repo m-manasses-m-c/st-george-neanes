@@ -22,7 +22,15 @@ import { Scale, ScaleNote } from '@/models/Scales';
 import { Score } from '@/models/Score';
 import type { NoteAtomNode } from '@/services/audio/AnalysisService';
 import { AnalysisService, NodeType } from '@/services/audio/AnalysisService';
+import {
+  createPlaybackOptions,
+  PlaybackService,
+} from '@/services/audio/PlaybackService';
 import { getPracticeUnits } from '@/services/audio/Practice';
+import {
+  MusicXmlExporter,
+  MusicXmlExporterOptions,
+} from '@/services/integration/MusicXmlExporter';
 import { SaveService } from '@/services/SaveService';
 
 import {
@@ -491,6 +499,91 @@ describe('EZ lessons', () => {
     ]);
   });
 
+  it('plays each printed interval sign from the same Pa, including leaps past an octave', () => {
+    const special = (key: string, x: number, y: number) =>
+      ez('EZ Special-I', key, x, y);
+    // Rows 11-13 of the source print signs that do not match their labels.
+    // The importer keeps and plays the printed signs, not the labels.
+    const { elements, unknownGlyphs } = converter.convert([
+      page([
+        ...intro,
+        ...text('Intervalos de 7\u00b0', 20, 100),
+        sign('6', 140, 100),
+        sign('y', 180, 100),
+        sign('^', 230, 100),
+        ...text('Intervalos de 8\u00b0', 20, 160),
+        sign('7', 140, 160),
+        sign('u', 180, 160),
+        sign('&', 230, 160),
+        ...text('Intervalos de 9\u00b0', 20, 220),
+        sign('8', 140, 220),
+        sign('i', 180, 220),
+        sign('*', 230, 220),
+        ...text('Intervalos de 10\u00b0', 20, 280),
+        sign('9', 140, 280),
+        special('(', 180, 280),
+        sign('(', 230, 280),
+        ...text('Intervalos de 11\u00b0', 20, 340),
+        special('0', 140, 340),
+        special('p', 180, 340),
+        special(')', 230, 340),
+        ...text('Intervalos de 12\u00b0', 20, 400),
+        special('2', 140, 400),
+        special('w', 180, 400),
+        special('@', 230, 400),
+        ...text('Intervalos de 13\u00b0', 20, 460),
+        special('3', 140, 460),
+        special('(', 180, 460),
+        ...text('Intervalos de 14\u00b0', 20, 520),
+        ...text('Intervalos de 15\u00b0', 20, 580),
+      ]),
+    ]);
+    expect(unknownGlyphs).toEqual([]);
+    const units = getPracticeUnits(elements);
+    expect(units).toHaveLength(20);
+    elements.forEach((element, index) => {
+      element.index = index;
+    });
+    const playback = new PlaybackService();
+    const options = createPlaybackOptions();
+    const base = 440 * 2 ** (-10 / 72);
+    // Signed moria from Pa in the standard diatonic scale.
+    const up = [10, 8, 12, 12, 10, 8, 12];
+    const down = [12, 8, 10, 12, 12, 8, 10];
+    const moriaFromPa = (steps: number) => {
+      let total = 0;
+      for (let i = 0; i < Math.abs(steps); i++) {
+        total += (steps > 0 ? up : down)[i % 7];
+      }
+      return Math.sign(steps) * total;
+    };
+    const printed = notes(elements).map((n) =>
+      getNeumeValue(n.quantitativeNeume)!,
+    );
+    // The 7th to 10th rows print exactly their labeled interval.
+    expect(printed.slice(0, 12)).toEqual(
+      [6, 7, 8, 9].flatMap((n) => [n, n, -n]),
+    );
+    const moria = printed.map(moriaFromPa);
+    expect(Math.max(...moria)).toBeGreaterThan(72);
+    const events = playback.computePlaybackSequence(elements, options, false);
+    expect(events).toHaveLength(units.length);
+    units.forEach((unit, i) => {
+      expect(elements[unit.start + 1]).toMatchObject({
+        scaleNote: ScaleNote.Pa,
+      });
+      const selected = playback.computePlaybackSequence(
+        elements,
+        options,
+        false,
+        unit,
+      );
+      expect(selected).toHaveLength(1);
+      expect(selected[0].frequency).toBeCloseTo(base * 2 ** (moria[i] / 72), 8);
+      expect(events[i].frequency).toBe(selected[0].frequency);
+    });
+  });
+
   it('keeps each interval sign playable and preserves rows without music', () => {
     const { elements } = converter.convert([
       page([
@@ -508,12 +601,41 @@ describe('EZ lessons', () => {
     const units = getPracticeUnits(elements);
     expect(units).toHaveLength(5);
     expect(units[2].title).toContain('Step 6');
+    // An ordinary label is not an ordinal. Keep the printed triple signs.
+    expect(
+      notes(elements).map((note) => getNeumeValue(note.quantitativeNeume)),
+    ).toEqual([6, 6, -6, 12, -12]);
     expect(elements.at(-1)).toMatchObject({ content: 'Step 14' });
     expect(
       AnalysisService.analyze(elements, false)
         .filter((n): n is NoteAtomNode => n.nodeType === NodeType.NoteAtomNode)
         .every((n) => n.physicalNote != null),
     ).toBe(true);
+  });
+
+  it('preserves the octave of large leaps in MusicXML', () => {
+    const score = new Score();
+    const { elements } = converter.convert([
+      page([
+        ...intro,
+        ...text('Step 12', 20, 110),
+        ez('EZ Special-I', '2', 120, 110),
+        ...text('Step 12', 20, 170),
+        ez('EZ Special-I', '@', 120, 170),
+      ]),
+    ]);
+    score.staff.elements = elements;
+    elements.forEach((element, index) => {
+      element.index = index;
+    });
+    const xml = new MusicXmlExporter().export(
+      score,
+      new MusicXmlExporterOptions(),
+    );
+    expect(xml.match(/<octave>\d+<\/octave>/g)).toEqual([
+      '<octave>5</octave>',
+      '<octave>2</octave>',
+    ]);
   });
 
   it('keeps the extra beat before a reduced rest and reads stacked fractions in order', () => {

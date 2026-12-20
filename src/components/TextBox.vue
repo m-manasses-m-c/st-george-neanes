@@ -529,7 +529,7 @@ defineExpose({
 }
 
 .text-box.multipanel {
-  border: 1px dotted black;
+  border: 1px solid transparent;
   box-sizing: border-box;
   min-width: 2.5rem;
 }
@@ -569,14 +569,13 @@ defineExpose({
   flex-direction: column;
 }
 
-.inline-container,
-.text-box.single {
-  outline: 1px dotted black;
-}
-
-.selected .inline-container,
-.selected .text-box.single {
-  outline: 1px solid goldenrod;
+@media screen {
+  .selected .inline-container,
+  .selected .text-box.single,
+  .selected .text-box.multipanel,
+  .text-box.multipanel:focus-within {
+    outline: 1px solid goldenrod;
+  }
 }
 
 @media print {
@@ -584,6 +583,7 @@ defineExpose({
     display: none !important;
   }
 
+  .text-box:focus,
   .text-box.multipanel {
     border: none !important;
     outline: none !important;

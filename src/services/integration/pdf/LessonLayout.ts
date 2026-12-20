@@ -6,9 +6,7 @@ import {
   TextBoxElement,
 } from '@/models/Element';
 import type { MeasureBar } from '@/models/Neumes';
-import { getNeumeValue } from '@/models/NeumeValues';
 import { BUILT_IN_PARAGRAPH_STYLE_IDS as styles } from '@/models/ParagraphStyle';
-import { getScaleNoteFromValue, ScaleNote } from '@/models/Scales';
 import {
   NeumeMappingService,
   type SbmuflGlyphName,
@@ -114,19 +112,6 @@ function box(content: string, style: string) {
   return element;
 }
 
-function defaultKey(elements: ScoreElement[]) {
-  const key = new ModeKeyElement();
-  // Choose the octave of Pa that keeps a standalone leap in the score range.
-  const first = elements.find((e) => e instanceof NoteElement);
-  if (first) {
-    const steps = getNeumeValue(first.quantitativeNeume)!;
-    if (!getScaleNoteFromValue(steps)) {
-      key.scaleNote = steps > 0 ? ScaleNote.PaLow : ScaleNote.PaHigh;
-    }
-  }
-  return key;
-}
-
 interface Cluster {
   x: number;
   elements: ScoreElement[];
@@ -173,7 +158,7 @@ export function convertLesson(
         styles.Section,
       );
       title.runningMarkerRole = 'section';
-      const key = chooseKey(group) ?? defaultKey(group);
+      const key = chooseKey(group) ?? new ModeKeyElement();
       result.push(title, key, ...group);
       const caption = rowCaptions.shift();
       if (caption) {

@@ -1,4 +1,5 @@
-export const defaultFrequencyVou = 144;
+export const defaultFrequencyVou = 440;
+const legacyDefaultFrequencyDi = 196;
 
 // Vou to Ga is the third diatonic interval. Ga to Di is the separating tone.
 function diRatio(intervals = [12, 10, 8]) {
@@ -25,7 +26,12 @@ export function readFrequencyVou({
   ) {
     return frequencyVou;
   }
-  if (frequencyDi != null && frequencyDi > 0 && Number.isFinite(frequencyDi)) {
+  if (
+    frequencyDi != null &&
+    frequencyDi !== legacyDefaultFrequencyDi &&
+    frequencyDi > 0 &&
+    Number.isFinite(frequencyDi)
+  ) {
     return frequencyDi / diRatio(diatonicIntervals);
   }
 }

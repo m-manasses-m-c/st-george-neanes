@@ -1014,6 +1014,7 @@ export class MusicXmlExporter {
       workspace,
     );
 
+    pitch.octave += node.octaveOffset;
     const alter = this.getAlter(node);
 
     if (alter !== 0) {

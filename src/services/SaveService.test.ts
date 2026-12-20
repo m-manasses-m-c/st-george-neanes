@@ -39,13 +39,31 @@ import { getRichTextLanguage } from '@/utils/richTextLanguage';
 
 import { SaveService } from './SaveService';
 
-it('converts legacy Di tuning and writes only Vou', () => {
+it('leaves the former Di default unset so the score follows playback preferences', () => {
   const score = SaveService.LoadScoreFromJson({
     ...createLegacyScore(),
     frequencyDi: 196,
   });
+  expect(score.frequencyVou).toBeUndefined();
+  expect(SaveService.SaveScoreToJson(score).frequencyVou).toBeUndefined();
+});
+
+it('keeps an explicit Vou alongside the former Di default', () => {
+  const score = SaveService.LoadScoreFromJson({
+    ...createLegacyScore(),
+    frequencyDi: 196,
+    frequencyVou: 432,
+  });
+  expect(score.frequencyVou).toBe(432);
+});
+
+it('converts custom legacy Di tuning and writes only Vou', () => {
+  const score = SaveService.LoadScoreFromJson({
+    ...createLegacyScore(),
+    frequencyDi: 220,
+  });
   const saved = SaveService.SaveScoreToJson(score);
-  expect(saved.frequencyVou).toBeCloseTo(196 / 2 ** (20 / 72), 8);
+  expect(saved.frequencyVou).toBeCloseTo(220 / 2 ** (20 / 72), 8);
   expect(JSON.stringify(saved)).not.toContain('frequencyDi');
   expect(SaveService.LoadScoreFromJson(saved).frequencyVou).toBe(
     score.frequencyVou,

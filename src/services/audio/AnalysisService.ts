@@ -60,6 +60,7 @@ export class NoteAtomNode implements PitchNode, TemporalNode {
   public virtualNote: ScaleNote = ScaleNote.Pa;
   public scale: Scale = Scale.Diatonic;
   public duration: number = 0;
+  public octaveOffset = 0;
   public ignoreAttractions: boolean = false;
   public accidental: Accidental | null = null;
 }
@@ -186,6 +187,15 @@ export class AnalysisService {
       const noteAtomNode: NoteAtomNode = new NoteAtomNode();
       noteAtomNode.elementIndex = noteElement.index;
       noteAtomNode.physicalNote = getScaleNoteFromValue(x);
+      // Large diatonic leaps can exceed the named notes. Keep the key and
+      // numeric melody intact, folding only the lookup into a named octave.
+      if (
+        noteAtomNode.physicalNote == null &&
+        workspace.currentScale === Scale.Diatonic
+      ) {
+        noteAtomNode.physicalNote = getScaleNoteFromValue(x % 7);
+        noteAtomNode.octaveOffset = Math.trunc(x / 7);
+      }
       noteAtomNode.duration = 1;
       if (noteElement.timeNeume && index === noteSpread.length - 1) {
         noteAtomNode.duration += timeMap.get(noteElement.timeNeume)!;

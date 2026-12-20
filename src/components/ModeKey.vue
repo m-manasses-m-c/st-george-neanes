@@ -176,7 +176,7 @@ const ambitusStyleHigh = computed(() => {
 
 <style scoped>
 .mode-key-container {
-  border: 1px dotted black;
+  border: 1px solid transparent;
   box-sizing: border-box;
   line-height: normal;
   user-select: none;

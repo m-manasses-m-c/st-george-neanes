@@ -13,8 +13,9 @@ this version is licensed under the [GNU GPL v3](LICENSE).
 - Toggle **Neume Selector** and **Lyrics** directly in the toolbar. Use the
   export icon for PDF output through native export or the system print dialog.
 - Choose both tracks, melody alone or ison alone. Playback Settings lets you
-  adjust Vou (144 Hz by default) and both track levels. Files with a stored
-  tuning keep their own reference. Other scores use your playback preferences.
+  adjust Vou (440 Hz by default) and both track levels. Scores with a custom
+  tuning keep their pitch. Scores with the old Di default of 196 Hz follow
+  your playback preferences.
 - The red light and dark themes share the vector mark in `icons/icon.svg`.
 
 ## Android

@@ -181,7 +181,7 @@ import type {
   Tie,
 } from '@/models/Neumes';
 import {
-  Accidental,
+  type Accidental,
   GorgonNeume,
   NeumeSelection,
   QuantitativeNeume,
@@ -224,8 +224,8 @@ import type {
   PlaybackOptions,
   PlaybackSequenceEvent,
 } from '@/services/audio/PlaybackService';
+import { createPlaybackOptions } from '@/services/audio/PlaybackService';
 import { getPracticeUnits, type PracticeUnit } from '@/services/audio/Practice';
-import { defaultFrequencyVou, readFrequencyVou } from '@/services/audio/tuning';
 import {
   type DocumentSaveResult,
   saveDocument,
@@ -582,41 +582,7 @@ const keyboardModifier = ref<string | null>(null);
 const audioElement = ref<ScoreElement | null>(null);
 const playbackEvents = ref<PlaybackSequenceEvent[]>([]);
 const playbackTimeInterval = ref<ReturnType<typeof setInterval> | null>(null);
-const audioOptions = reactive<PlaybackOptions>({
-  useLegetos: false,
-  useDefaultAttractionZo: true,
-  mode: 'both',
-  frequencyVou: defaultFrequencyVou,
-  speed: 1,
-
-  diatonicIntervals: [12, 10, 8],
-  hardChromaticIntervals: [6, 20, 4],
-  softChromaticIntervals: [8, 14, 8],
-  legetosIntervals: [8, 10, 12],
-  zygosIntervals: [18, 4, 16, 4],
-  zygosLegetosIntervals: [18, 4, 20, 4],
-  spathiIntervals: [20, 4, 4, 14],
-  klitonIntervals: [14, 12, 4],
-
-  defaultAttractionZoMoria: -4,
-  defaultAttractionKeMoria: 5,
-
-  volumeIson: -4,
-  volumeMelody: 0,
-
-  alterationMultipliers: [0.5, 0.25, 0.75],
-
-  alterationMoriaMap: {
-    [Accidental.Flat_2_Right]: -2,
-    [Accidental.Flat_4_Right]: -4,
-    [Accidental.Flat_6_Right]: -6,
-    [Accidental.Flat_8_Right]: -8,
-    [Accidental.Sharp_2_Left]: 2,
-    [Accidental.Sharp_4_Left]: 4,
-    [Accidental.Sharp_6_Left]: 6,
-    [Accidental.Sharp_8_Left]: 8,
-  },
-});
+const audioOptions = reactive(createPlaybackOptions());
 const byzHtmlExporter = new ByzHtmlExporter();
 const exportInProgress = ref(false);
 let pdfExportInProgress = false;
@@ -1447,6 +1413,7 @@ const statusNeumeNoteDisplay = computed(() => {
   }
 
   return inspectorContext.value.element.scaleNotes
+    .filter((note) => note != null)
     .map((note) => t(getNoteLabelSelector(note), { ns: 'model' }))
     .join(' - ');
 });
@@ -1807,11 +1774,10 @@ onMounted(() => {
   const savedAudioOptions = localStorage.getItem('audioOptionsDefault');
 
   if (savedAudioOptions != null) {
-    const { frequencyDi, ...saved } = JSON.parse(savedAudioOptions);
-    Object.assign(audioOptions, saved, {
-      frequencyVou:
-        readFrequencyVou({ ...saved, frequencyDi }) ?? defaultFrequencyVou,
-    });
+    Object.assign(
+      audioOptions,
+      createPlaybackOptions(JSON.parse(savedAudioOptions)),
+    );
 
     // -Infinity is not valid JSON, so it is serialized as null.
     // Deserialize as -Infinity

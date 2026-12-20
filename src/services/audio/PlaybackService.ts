@@ -19,7 +19,7 @@ import type {
 } from './AnalysisService';
 import { AnalysisService, NodeType } from './AnalysisService';
 import { getPracticeUnits } from './Practice';
-import { defaultFrequencyVou, diFromVou } from './tuning';
+import { defaultFrequencyVou, diFromVou, readFrequencyVou } from './tuning';
 
 export interface PlaybackSequenceEvent {
   frequency?: number;
@@ -74,6 +74,49 @@ export interface PlaybackOptions {
 
   volumeIson: number;
   volumeMelody: number;
+}
+
+export function createPlaybackOptions({
+  frequencyDi,
+  ...saved
+}: Partial<PlaybackOptions> & { frequencyDi?: number } = {}): PlaybackOptions {
+  return {
+    mode: 'both',
+    useLegetos: false,
+    useDefaultAttractionZo: true,
+    speed: 1,
+
+    diatonicIntervals: [12, 10, 8],
+    hardChromaticIntervals: [6, 20, 4],
+    softChromaticIntervals: [8, 14, 8],
+    legetosIntervals: [8, 10, 12],
+    zygosIntervals: [18, 4, 16, 4],
+    zygosLegetosIntervals: [18, 4, 20, 4],
+    spathiIntervals: [20, 4, 4, 14],
+    klitonIntervals: [14, 12, 4],
+
+    defaultAttractionZoMoria: -4,
+    defaultAttractionKeMoria: 5,
+
+    volumeIson: -4,
+    volumeMelody: 0,
+
+    alterationMultipliers: [0.5, 0.25, 0.75],
+
+    alterationMoriaMap: {
+      [Accidental.Flat_2_Right]: -2,
+      [Accidental.Flat_4_Right]: -4,
+      [Accidental.Flat_6_Right]: -6,
+      [Accidental.Flat_8_Right]: -8,
+      [Accidental.Sharp_2_Left]: 2,
+      [Accidental.Sharp_4_Left]: 4,
+      [Accidental.Sharp_6_Left]: 6,
+      [Accidental.Sharp_8_Left]: 8,
+    },
+    ...saved,
+    frequencyVou:
+      readFrequencyVou({ ...saved, frequencyDi }) ?? defaultFrequencyVou,
+  };
 }
 
 export interface PlaybackWorkspace {
@@ -149,6 +192,7 @@ export class PlaybackService {
   ) {
     // Analyze complete units before trimming a selection. Pitch, ison and
     // gorgons can depend on signs on either side of the selected notes.
+    const resolvedOptions = createPlaybackOptions(options);
     const starts = getPracticeUnits(elements)
       .map((unit) => unit.start)
       .filter((start) => start > 0);
@@ -159,7 +203,7 @@ export class PlaybackService {
         const section = starts.length ? elements.slice(start, end) : elements;
         for (const event of this.computeEvents(
           section,
-          options,
+          resolvedOptions,
           chrysanthineAccidentals,
         )) {
           if (
@@ -204,7 +248,7 @@ export class PlaybackService {
     chrysanthineAccidentals: boolean,
   ) {
     const referenceDi = diFromVou(
-      options.frequencyVou ?? defaultFrequencyVou,
+      options.frequencyVou,
       options.diatonicIntervals,
     );
 
@@ -213,41 +257,7 @@ export class PlaybackService {
     const workspace: PlaybackWorkspace = {
       events: [],
 
-      options: {
-        mode: 'both',
-        useLegetos: false,
-        useDefaultAttractionZo: true,
-        frequencyVou: defaultFrequencyVou,
-        speed: 1,
-
-        diatonicIntervals: [12, 10, 8],
-        hardChromaticIntervals: [6, 20, 4],
-        softChromaticIntervals: [8, 14, 8],
-        legetosIntervals: [8, 10, 12],
-        zygosIntervals: [18, 4, 16, 4],
-        zygosLegetosIntervals: [18, 4, 20, 4],
-        spathiIntervals: [20, 4, 4, 14],
-        klitonIntervals: [14, 12, 4],
-
-        defaultAttractionZoMoria: -4,
-        defaultAttractionKeMoria: 5,
-
-        volumeIson: -4,
-        volumeMelody: 0,
-
-        alterationMultipliers: [0.5, 0.25, 0.75],
-
-        alterationMoriaMap: {
-          [Accidental.Flat_2_Right]: -2,
-          [Accidental.Flat_4_Right]: -4,
-          [Accidental.Flat_6_Right]: -6,
-          [Accidental.Flat_8_Right]: -8,
-          [Accidental.Sharp_2_Left]: 2,
-          [Accidental.Sharp_4_Left]: 4,
-          [Accidental.Sharp_6_Left]: 6,
-          [Accidental.Sharp_8_Left]: 8,
-        },
-      },
+      options,
 
       frequency: referenceDi,
       isonFrequency: 0,
@@ -275,8 +285,6 @@ export class PlaybackService {
       loggingEnabled:
         import.meta.env.VITE_PLAYBACK_SERVICE_LOGGING_ENABLED === 'true',
     };
-
-    Object.assign(workspace.options, options);
 
     this.constructScales(workspace);
 
@@ -675,7 +683,7 @@ export class PlaybackService {
     );
 
     const event: PlaybackSequenceEvent = {
-      frequency: alteredFrequency,
+      frequency: alteredFrequency * 2 ** noteAtomNode.octaveOffset,
       isonFrequency: workspace.isonFrequency,
       type: 'note',
       bpm: workspace.bpm,
