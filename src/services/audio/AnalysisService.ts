@@ -1076,10 +1076,15 @@ export class AnalysisService {
       for (let i = 0; i < durations.length; i++) {
         // Advance until we reach the next temporal node.
         while (
+          cur < nodes.length &&
           nodes[cur].nodeType !== NodeType.NoteAtomNode &&
           nodes[cur].nodeType !== NodeType.RestNode
         ) {
           cur += 1;
+        }
+        // A standalone illustration can end mid-group.
+        if (cur === nodes.length) {
+          break;
         }
 
         // Apply the gorgon.

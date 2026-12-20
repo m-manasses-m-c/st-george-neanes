@@ -274,6 +274,14 @@
     "footnoteAsterisks": "*, **, ***, …"
   },
   "playbackSettings": {
+    "selectRange": "Επιλογή περιοχής",
+    "tapLastNote": "Πατήστε την τελευταία νότα",
+    "playExercise": "Αναπαραγωγή άσκησης",
+    "playSelection": "Αναπαραγωγή επιλογής",
+    "practiceLoop": "Επανάληψη",
+    "pickExercise": "Αναπαραγωγή ενότητας μαθήματος",
+    "exerciseNumber": "Άσκηση {{number}}",
+    "exampleNumber": "Παράδειγμα {{number}}",
     "root": "Ρυθμίσεις Εκτέλεσης",
     "description": "Ρυθμίστε το κούρδισμα, την ένταση, τις κλίμακες και τη συμπεριφορά των αλλοιώσεων εκτέλεσης.",
     "general": "Γενικά",

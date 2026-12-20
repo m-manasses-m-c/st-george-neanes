@@ -5,19 +5,25 @@ import {
   MartyriaElement,
   ModeKeyElement,
   NoteElement,
+  TextBoxElement,
 } from '@/models/Element';
 import {
   GorgonNeume,
   Ison,
+  MeasureBar,
   Note,
   QuantitativeNeume,
   RootSign,
   TimeNeume,
 } from '@/models/Neumes';
 import { getNeumeValue } from '@/models/NeumeValues';
+import { BUILT_IN_PARAGRAPH_STYLE_IDS as styles } from '@/models/ParagraphStyle';
 import { Scale, ScaleNote } from '@/models/Scales';
+import { Score } from '@/models/Score';
 import type { NoteAtomNode } from '@/services/audio/AnalysisService';
 import { AnalysisService, NodeType } from '@/services/audio/AnalysisService';
+import { getPracticeUnits } from '@/services/audio/Practice';
+import { SaveService } from '@/services/SaveService';
 
 import {
   alignSyllables,
@@ -376,5 +382,180 @@ describe('alignSyllables', () => {
     const pairs = alignSyllables([syllable('a', 0), syllable('b', 4)], [6, 60]);
 
     expect(pairs.map(([slot]) => slot)).toEqual([0, 1]);
+  });
+});
+
+describe('EZ lessons', () => {
+  const converter = new EzPdfConverter();
+  const sign = (key: string, x: number, y: number) =>
+    ez('EZ Psaltica', key, x, y);
+  const double = (x: number, y: number) => ez('EZ Oxeia', 'u', x, y);
+  const text = (value: string, x: number, y: number, font = 'Serif') =>
+    lyric(value, x).map((c) => ({ ...c, font, y }));
+  const intro = [
+    ...text('Study', 20, 28, 'Serif-Bold'),
+    ...text('Sing slowly.', 20, 55),
+  ];
+  const pa = (x: number, y: number) => [sign('v', x, y), sign('V', x + 16, y)];
+  const di = (x: number, y: number) => [
+    sign('m', x, y),
+    sign('<', x + 16, y),
+    sign('C', x + 16, y),
+  ];
+
+  it('retains prose and joins wrapped exercises across pages, including internal pitch resets', () => {
+    const { elements, unknownGlyphs } = converter.convert([
+      page([
+        ...intro,
+        ...text('7', 20, 110),
+        ...pa(40, 110),
+        sign('1', 57, 110),
+        sign('J', 91, 110),
+        sign('0', 96, 110),
+      ]),
+      page([
+        ...di(35, 60),
+        sign('0', 52, 60),
+        ...di(86, 60),
+        double(104, 60),
+        ...text('8', 20, 115),
+        ...di(40, 115),
+        sign('0', 57, 115),
+        ...di(91, 115),
+        ...text('Next part', 20, 145),
+      ]),
+    ]);
+    expect(unknownGlyphs).toEqual([]);
+    expect(elements[0]).toMatchObject({
+      content: 'Study',
+      paragraphStyleId: styles.Title,
+    });
+    expect(elements[1]).toMatchObject({
+      content: 'Sing slowly.',
+      paragraphStyleId: styles.DefaultText,
+    });
+    expect(elements.at(-1)).toMatchObject({ content: 'Next part' });
+    const units = getPracticeUnits(elements);
+    expect(units.map((u) => u.title)).toEqual(['7', '8']);
+    const [a, b] = units;
+    expect(elements[a.start + 1]).toMatchObject({ scaleNote: ScaleNote.Pa });
+    expect(elements[b.start + 1]).toMatchObject({ scaleNote: ScaleNote.Thi });
+    expect(elements[a.end]).toMatchObject({
+      note: Note.Thi,
+      measureBarRight: MeasureBar.MeasureBarDouble,
+    });
+    expect(notes(elements)[0].measureBarRight).toBe(MeasureBar.MeasureBarRight);
+    expect(notes(elements).map((n) => n.lyrics)).toEqual(['', '', '', '']);
+    const atoms = AnalysisService.analyze(elements, false).filter(
+      (n): n is NoteAtomNode => n.nodeType === NodeType.NoteAtomNode,
+    );
+    expect(atoms.map((n) => n.physicalNote)).toEqual([
+      ScaleNote.Vou,
+      ScaleNote.Vou,
+      ScaleNote.Thi,
+      ScaleNote.Thi,
+    ]);
+    (globalThis as { APP_VERSION?: string }).APP_VERSION = 'test';
+    const score = new Score();
+    score.staff.elements.unshift(...elements);
+    const reopened = SaveService.LoadScoreFromJson(
+      SaveService.SaveScoreToJson(score),
+    );
+    expect(getPracticeUnits(reopened.staff.elements)).toEqual(units);
+  });
+
+  it('separates equivalents and applies the trigorgon to the first sound of a compound yporroi', () => {
+    const { elements } = converter.convert([
+      page([
+        ...intro,
+        sign('0', 30, 110),
+        ez('EZ Special-I', 'T', 64, 110),
+        sign('!', 100, 110),
+        ...text('=', 119, 110),
+        sign('0', 135, 110),
+        double(180, 110),
+        sign('1', 210, 110),
+      ]),
+    ]);
+    const units = getPracticeUnits(elements);
+    expect(units).toHaveLength(3);
+    expect(units[1].title).toContain('=');
+    expect(elements[units[1].end]).toMatchObject({
+      measureBarRight: MeasureBar.MeasureBarDouble,
+    });
+    const atoms = AnalysisService.analyze(elements, false).filter(
+      (n): n is NoteAtomNode => n.nodeType === NodeType.NoteAtomNode,
+    );
+    expect(atoms.map((n) => n.duration)).toEqual([
+      0.25, 0.25, 0.25, 0.25, 1, 1, 1,
+    ]);
+  });
+
+  it('keeps each interval sign playable and preserves rows without music', () => {
+    const { elements } = converter.convert([
+      page([
+        ...intro,
+        ...text('Step 6', 20, 110),
+        sign('6', 120, 110),
+        sign('y', 158, 110),
+        sign('^', 204, 110),
+        ...text('Step 12', 20, 170),
+        ez('EZ Special-I', '2', 120, 170),
+        ez('EZ Special-I', '@', 204, 170),
+        ...text('Step 14', 20, 220),
+      ]),
+    ]);
+    const units = getPracticeUnits(elements);
+    expect(units).toHaveLength(5);
+    expect(units[2].title).toContain('Step 6');
+    expect(elements.at(-1)).toMatchObject({ content: 'Step 14' });
+    expect(
+      AnalysisService.analyze(elements, false)
+        .filter((n): n is NoteAtomNode => n.nodeType === NodeType.NoteAtomNode)
+        .every((n) => n.physicalNote != null),
+    ).toBe(true);
+  });
+
+  it('keeps the extra beat before a reduced rest and reads stacked fractions in order', () => {
+    const { elements } = converter.convert([
+      page([
+        ...intro,
+        sign('|', 20, 100),
+        ez('EZ Special-I', 'j', 34, 100),
+        sign('0', 39, 100),
+        sign('x', 73, 100),
+        sign('0', 74, 100),
+        double(115, 100),
+        sign('1', 135, 100),
+        ...text('1', 30, 127, 'CambriaMath'),
+        ...text('\u2044', 36, 131, 'CambriaMath'),
+        ...text('2', 42, 136, 'CambriaMath'),
+        ...text('1', 135, 131),
+      ]),
+    ]);
+    expect(elements.at(-1)).toMatchObject({ content: '1' });
+    expect(elements[getPracticeUnits(elements)[0].end + 1]).toMatchObject({
+      content: '1\u20442',
+    });
+    expect(
+      AnalysisService.analyze(elements, false).flatMap((n) =>
+        'duration' in n ? [n.duration] : [],
+      ),
+    ).toEqual([1, 0.5, 0.5, 1, 1]);
+  });
+
+  it('keeps a chant with headings, lyrics and double bars on the chant path', () => {
+    const { elements } = converter.convert([
+      page([
+        ...intro,
+        sign('0', 32, BASELINE),
+        double(80, BASELINE),
+        sign('1', 100, BASELINE),
+        double(140, BASELINE),
+        ...lyric('La', 39),
+      ]),
+    ]);
+    expect(elements.some((e) => e instanceof TextBoxElement)).toBe(false);
+    expect(notes(elements)[0].lyrics).toBe('La');
   });
 });

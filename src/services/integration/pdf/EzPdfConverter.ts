@@ -8,6 +8,7 @@ import {
 } from '@/models/Element';
 import type { ModeKeyTemplate } from '@/models/ModeKeys';
 import { modeKeyTemplates } from '@/models/ModeKeys';
+import { getSecondaryGorgonNeume } from '@/models/NeumeReplacements';
 import type { Neume } from '@/models/Neumes';
 import {
   Accidental,
@@ -34,6 +35,7 @@ import type { SbmuflGlyphName } from '@/services/NeumeMappingService';
 import { NeumeMappingService } from '@/services/NeumeMappingService';
 
 import ezFontMap from './ezFontMap.json';
+import { convertLesson, type Sign, type TextChar } from './LessonLayout';
 import type { PdfPage } from './PdfPageModel';
 
 /**
@@ -155,25 +157,6 @@ function lookup(glyphName: string): NeumeInfo | null {
 
   const kind = kindByValue.get(neume);
   return kind == null ? null : { kind, neume };
-}
-
-/** A sign drawn on the page, with its ink box in points (y grows down). */
-interface Sign {
-  glyphs: string[];
-  x0: number;
-  x1: number;
-  y0: number;
-  y1: number;
-  baseline: number;
-  standalone: boolean;
-}
-
-interface TextChar {
-  c: string;
-  x0: number;
-  x1: number;
-  y: number;
-  size: number;
 }
 
 interface Syllable {
@@ -550,7 +533,7 @@ export class EzPdfConverter {
     // that has one.
     const modeHeading: string[] = [];
 
-    for (const page of pages) {
+    const decoded = pages.map((page) => {
       const signs: Sign[] = [];
       const text: TextChar[] = [];
 
@@ -560,6 +543,7 @@ export class EzPdfConverter {
         if (!isNeumeFont(key)) {
           text.push({
             c: glyph.text,
+            font: glyph.font,
             x0: glyph.x,
             x1: glyph.x + glyph.width,
             y: glyph.y,
@@ -595,16 +579,34 @@ export class EzPdfConverter {
         }
       }
 
-      if (signs.length === 0) {
-        continue;
-      }
-
       const neumeSize = median(
         page.glyphs
           .filter((g) => isNeumeFont(normalizeFontName(g.font)))
           .map((g) => g.size),
       );
 
+      return { signs, text, neumeSize };
+    });
+    const lesson = convertLesson(
+      decoded,
+      (line) => this.buildLessonLine(line),
+      (unit) => {
+        settleMartyriaOctaves(unit);
+        return chooseModeKey(unit, []);
+      },
+    );
+    if (lesson) {
+      return {
+        elements: lesson,
+        noteCount: lesson.filter((e) => e instanceof NoteElement).length,
+        unknownGlyphs: [...unknownGlyphs],
+      };
+    }
+
+    for (const { signs, text, neumeSize } of decoded) {
+      if (!signs.length) {
+        continue;
+      }
       const modeSigns = signs.filter((s) => this.role(s) === 'mode');
 
       if (modeHeading.length === 0 && modeSigns.length > 0) {
@@ -697,68 +699,9 @@ export class EzPdfConverter {
         return;
       }
 
-      // Kentimata typed on its own (not over another note) is a note.
-      const lineNotes = onLine.filter((s) => this.role(s) === 'note');
-      for (const sign of onLine) {
-        if (
-          sign.glyphs[0] === 'kentimata' &&
-          !lineNotes.some(
-            (n) =>
-              Math.min(sign.x1, n.x1) - Math.max(sign.x0, n.x0) >
-              0.5 * (sign.x1 - sign.x0),
-          )
-        ) {
-          sign.standalone = true;
-        }
-      }
-
-      // Anchors: notes, and martyria (note letter and root sign stacked).
-      const anchors: Anchor[] = [];
-
-      for (const sign of [...onLine].sort((a, b) => a.x0 - b.x0)) {
-        const role = this.role(sign);
-        const last = anchors[anchors.length - 1];
-
-        if (role === 'note') {
-          anchors.push({
-            kind: 'note',
-            sign,
-            parts: [sign],
-            marks: [],
-            lyrics: new Map(),
-          });
-        } else if (role === 'martyria') {
-          if (last?.kind === 'martyria' && sign.x0 < last.sign.x1) {
-            last.parts.push(sign);
-          } else {
-            anchors.push({
-              kind: 'martyria',
-              sign,
-              parts: [sign],
-              marks: [],
-              lyrics: new Map(),
-            });
-          }
-        }
-      }
-
-      if (anchors.length === 0) {
+      const anchors = this.buildAnchors(onLine);
+      if (!anchors.length) {
         return;
-      }
-
-      // Every other sign belongs to the anchor horizontally closest to it.
-      for (const mark of onLine) {
-        if (this.role(mark) !== 'mark') {
-          continue;
-        }
-
-        const x = centreX(mark);
-        const gap = (a: Anchor) =>
-          a.sign.x0 <= x && x <= a.sign.x1
-            ? 0
-            : Math.min(Math.abs(x - a.sign.x0), Math.abs(x - a.sign.x1));
-
-        anchors.reduce((a, b) => (gap(b) < gap(a) ? b : a)).marks.push(mark);
       }
 
       // Lyrics: the text line just below the neumes.
@@ -801,6 +744,109 @@ export class EzPdfConverter {
     });
 
     return elements;
+  }
+
+  private buildLessonLine(line: Sign[]) {
+    const anchors = this.buildAnchors(line);
+    return anchors.map((anchor) => {
+      const elements = this.buildElements(anchor);
+      const note = elements.at(-1);
+      if (note instanceof NoteElement) {
+        // The mark over the yporroi applies to the first of three sounds.
+        if (
+          note.quantitativeNeume ===
+            QuantitativeNeume.OligonPlusHyporoePlusKentemata &&
+          note.gorgonNeume &&
+          anchor.marks.some(
+            (mark) =>
+              mark.glyphs.some((g) => lookup(g)?.kind === 'gorgon') &&
+              centreX(mark) < centreX(anchor.sign),
+          )
+        ) {
+          note.secondaryGorgonNeume = getSecondaryGorgonNeume(note.gorgonNeume);
+          note.gorgonNeume = null;
+        }
+        // An extra dot before a reduction leaves a full beat of silence.
+        if (
+          note.quantitativeNeume === QuantitativeNeume.VareiaDotted &&
+          note.timeNeume === TimeNeume.Hapli
+        ) {
+          note.timeNeume = null;
+          const rest = new NoteElement();
+          rest.quantitativeNeume = QuantitativeNeume.VareiaDotted;
+          elements.unshift(rest);
+        }
+      }
+      return { x: centreX(anchor.sign), elements };
+    });
+  }
+
+  private buildAnchors(onLine: Sign[]) {
+    // Kentimata typed on its own (not over another note) is a note.
+    const lineNotes = onLine.filter((s) => this.role(s) === 'note');
+    for (const sign of onLine) {
+      if (
+        sign.glyphs[0] === 'kentimata' &&
+        !lineNotes.some(
+          (n) =>
+            Math.min(sign.x1, n.x1) - Math.max(sign.x0, n.x0) >
+            0.5 * (sign.x1 - sign.x0),
+        )
+      ) {
+        sign.standalone = true;
+      }
+    }
+
+    // Anchors: notes, and martyria (note letter and root sign stacked).
+    const anchors: Anchor[] = [];
+
+    for (const sign of [...onLine].sort((a, b) => a.x0 - b.x0)) {
+      const role = this.role(sign);
+      const last = anchors[anchors.length - 1];
+
+      if (role === 'note') {
+        anchors.push({
+          kind: 'note',
+          sign,
+          parts: [sign],
+          marks: [],
+          lyrics: new Map(),
+        });
+      } else if (role === 'martyria') {
+        if (last?.kind === 'martyria' && sign.x0 < last.sign.x1) {
+          last.parts.push(sign);
+        } else {
+          anchors.push({
+            kind: 'martyria',
+            sign,
+            parts: [sign],
+            marks: [],
+            lyrics: new Map(),
+          });
+        }
+      }
+    }
+
+    if (anchors.length === 0) {
+      return anchors;
+    }
+
+    // Every other sign belongs to the anchor horizontally closest to it.
+    for (const mark of onLine) {
+      if (this.role(mark) !== 'mark') {
+        continue;
+      }
+
+      const x = centreX(mark);
+      const gap = (a: Anchor) =>
+        a.sign.x0 <= x && x <= a.sign.x1
+          ? 0
+          : Math.min(Math.abs(x - a.sign.x0), Math.abs(x - a.sign.x1));
+
+      anchors.reduce((a, b) => (gap(b) < gap(a) ? b : a)).marks.push(mark);
+    }
+
+    return anchors;
   }
 
   private buildElements(anchor: Anchor): ScoreElement[] {

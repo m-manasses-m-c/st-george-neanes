@@ -274,6 +274,14 @@
     "footnoteAsterisks": "*, **, ***, …"
   },
   "playbackSettings": {
+    "selectRange": "Pilih rentang",
+    "tapLastNote": "Ketuk nada terakhir",
+    "playExercise": "Putar latihan",
+    "playSelection": "Putar pilihan",
+    "practiceLoop": "Ulangi",
+    "pickExercise": "Putar bagian pelajaran",
+    "exerciseNumber": "Latihan {{number}}",
+    "exampleNumber": "Contoh {{number}}",
     "root": "Pengaturan Pemutaran",
     "description": "Atur penyetelan, volume, tangga nada, dan perilaku tanda saat pemutaran.",
     "general": "Umum",

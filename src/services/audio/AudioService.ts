@@ -135,15 +135,29 @@ export class AudioService {
     this.isonLimiter?.dispose();
   }
 
+  private practicing = false;
+
+  setPracticeLoop(enabled: boolean) {
+    if (this.practicing) {
+      Tone.getTransport().loop = enabled;
+    }
+  }
+
+  private readonly onLoopEnd = (time: number) => {
+    this.releaseTracks(time);
+  };
+
   async play(
     events: PlaybackSequenceEvent[],
     options: PlaybackOptions,
     startAt: PlaybackSequenceEvent | undefined,
+    practiceLoop?: boolean,
   ) {
     const { synth, isonSynth } = await this.initializeAudio();
 
     this.stop();
 
+    this.currentEvent = null;
     this.mode = options.mode;
     synth.volume.value = options.volumeMelody;
     isonSynth.volume.value = options.volumeIson;
@@ -223,6 +237,7 @@ export class AudioService {
         console.log('AudioService', 'playback finished', time);
       }
 
+      this.clearPracticeLoop();
       Tone.getTransport().stop();
 
       this.releaseTracks(time);
@@ -233,7 +248,17 @@ export class AudioService {
     });
 
     const lastEvent = events[events.length - 1];
-    finishEvent.start(lastEvent.transportTime + lastEvent.duration);
+    const endTime = lastEvent.transportTime + lastEvent.duration;
+    // Convert the end to ticks while the last event's tempo is active.
+    // Tone wraps before dispatching events there, including finishEvent.
+    if (practiceLoop !== undefined) {
+      this.practicing = true;
+      const transport = Tone.getTransport();
+      transport.setLoopPoints(0, endTime);
+      transport.on('loopEnd', this.onLoopEnd);
+      this.setPracticeLoop(practiceLoop);
+    }
+    finishEvent.start(endTime);
     this.toneEvents.push(finishEvent);
 
     const startTime = startAt != null ? startAt.transportTime : 0;
@@ -243,6 +268,14 @@ export class AudioService {
     Tone.getTransport().seconds = Math.max(startTime, 0);
 
     Tone.getTransport().start();
+  }
+
+  private clearPracticeLoop() {
+    if (this.practicing) {
+      this.setPracticeLoop(false);
+      Tone.getTransport().off('loopEnd', this.onLoopEnd);
+      this.practicing = false;
+    }
   }
 
   stop() {
@@ -255,6 +288,7 @@ export class AudioService {
       this.isonSynth != null ||
       this.toneEvents.length > 0
     ) {
+      this.clearPracticeLoop();
       // Reset the transport
       Tone.getTransport().stop();
       Tone.getTransport().position = 0;

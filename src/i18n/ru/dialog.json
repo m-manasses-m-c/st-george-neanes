@@ -274,6 +274,14 @@
     "footnoteAsterisks": "*, **, ***, …"
   },
   "playbackSettings": {
+    "selectRange": "Выбрать диапазон",
+    "tapLastNote": "Коснитесь последней ноты",
+    "playExercise": "Воспроизвести упражнение",
+    "playSelection": "Воспроизвести выделение",
+    "practiceLoop": "Повтор",
+    "pickExercise": "Воспроизвести часть урока",
+    "exerciseNumber": "Упражнение {{number}}",
+    "exampleNumber": "Пример {{number}}",
     "root": "Настройки воспроизведения",
     "description": "Настройте строй, громкость, звукоряды и действие знаков альтерации при воспроизведении.",
     "general": "Общие",

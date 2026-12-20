@@ -274,6 +274,14 @@
     "footnoteAsterisks": "*, **, ***, …"
   },
   "playbackSettings": {
+    "selectRange": "Selectează intervalul",
+    "tapLastNote": "Atinge ultima notă",
+    "playExercise": "Redă exercițiul",
+    "playSelection": "Redă selecția",
+    "practiceLoop": "Repetă",
+    "pickExercise": "Redă o parte din lecție",
+    "exerciseNumber": "Exercițiul {{number}}",
+    "exampleNumber": "Exemplul {{number}}",
     "root": "Setări de redare",
     "description": "Configurează acordajul, volumul, scările și comportamentul alterațiilor la redare.",
     "general": "General",

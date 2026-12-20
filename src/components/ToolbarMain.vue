@@ -563,6 +563,85 @@
           ></AppTooltip>
           <ToolbarSeparator />
 
+          <template v-if="practiceUnits.length">
+            <AppTooltip :tooltip="pickerLabel">
+              <select
+                :aria-label="pickerLabel"
+                class="max-w-44 min-h-9 rounded-md border border-input bg-background px-2 py-1 text-sm text-foreground"
+                :value="currentUnit?.start ?? ''"
+                @keydown.stop
+                @change="pickExercise"
+              >
+                <option disabled value="">{{ pickerLabel }}</option>
+                <option
+                  v-for="unit in practiceUnits"
+                  :key="unit.start"
+                  :value="unit.start"
+                >
+                  {{ practiceTitle(unit.title) }}
+                </option>
+              </select>
+            </AppTooltip>
+            <AppTooltip
+              :tooltip="{
+                label: exerciseLabel,
+                shortcut: ['Alt', 'Shift', 'E'],
+              }"
+            >
+              <ToolbarButton
+                variant="secondary"
+                class="chrome-button toolbar-icon"
+                :aria-label="exerciseLabel"
+                :disabled="!currentUnit"
+                @click="$emit('play-exercise')"
+              >
+                <PhPlayCircle />
+              </ToolbarButton>
+            </AppTooltip>
+          </template>
+          <Label
+            v-if="touch && !canPlaySelection"
+            class="mx-2 flex items-center gap-2 py-2 whitespace-nowrap"
+          >
+            <Switch v-model="pickingRangeEnd" :disabled="!canStartRange" />
+            {{
+              pickingRangeEnd
+                ? $t(($) => $.dialog.playbackSettings.tapLastNote, {
+                    ns: 'dialog',
+                  })
+                : $t(($) => $.dialog.playbackSettings.selectRange, {
+                    ns: 'dialog',
+                  })
+            }}
+          </Label>
+          <AppTooltip
+            v-else
+            :tooltip="{
+              label: selectionLabel,
+              shortcut: ['Alt', 'Shift', 'S'],
+            }"
+          >
+            <ToolbarButton
+              variant="secondary"
+              class="chrome-button"
+              :class="touch ? 'is-text' : 'toolbar-icon'"
+              :aria-label="selectionLabel"
+              :disabled="!canPlaySelection"
+              @click="$emit('play-selection')"
+            >
+              <span v-if="touch">{{ selectionLabel }}</span>
+              <PhSelection v-else />
+            </ToolbarButton>
+          </AppTooltip>
+          <AppTooltip
+            :tooltip="{ label: loopLabel, shortcut: ['Alt', 'Shift', 'L'] }"
+          >
+            <Label class="mx-2 flex cursor-pointer items-center gap-2 py-2">
+              <Switch v-model="practiceLoop" :aria-label="loopLabel" />
+              {{ loopLabel }}
+            </Label>
+          </AppTooltip>
+          <ToolbarSeparator />
           <PlaybackModeSelect
             :model-value="audioOptions.mode"
             @update:model-value="$emit('update:mode', $event)"
@@ -628,9 +707,11 @@ import {
   PhPause,
   PhPencilLine,
   PhPlay,
+  PhPlayCircle,
   PhPrinter,
   PhScissors,
   PhScroll,
+  PhSelection,
   PhStop,
   PhTextAlignCenter,
   PhTextbox,
@@ -659,6 +740,7 @@ import {
 } from '@/components/ui/input-group';
 import { Label } from '@/components/ui/label';
 import { Slider } from '@/components/ui/slider';
+import { Switch } from '@/components/ui/switch';
 import {
   Toolbar,
   ToolbarButton,
@@ -677,6 +759,7 @@ import {
 } from '@/models/Workspace';
 import { AudioState } from '@/services/audio/AudioService';
 import type { PlaybackOptions } from '@/services/audio/PlaybackService';
+import type { PracticeUnit } from '@/services/audio/Practice';
 import type { NeumeKeyboard } from '@/services/NeumeKeyboard';
 import { isElectron } from '@/utils/isElectron';
 import { fraction0FormatOptions } from '@/utils/numberFormatOptions';
@@ -722,6 +805,10 @@ const tempoOptions: ButtonWithMenuOption[] = [
 ];
 
 const props = defineProps({
+  practiceUnits: { type: Array as PropType<PracticeUnit[]>, required: true },
+  currentUnit: { type: Object as PropType<PracticeUnit>, default: undefined },
+  canPlaySelection: Boolean,
+  canStartRange: Boolean,
   neumesVisible: Boolean,
   lyricsVisible: Boolean,
   canInsertPageBreak: {
@@ -790,6 +877,9 @@ const emit = defineEmits([
   'open-playback-settings',
   'paste',
   'play-audio',
+  'play-exercise',
+  'play-selection',
+  'pick-exercise',
   'stop-audio',
   'import-pdf',
   'export-pdf',
@@ -809,6 +899,48 @@ const emit = defineEmits([
 ]);
 
 const { t } = useTranslation();
+const touch =
+  !!window.AndroidDocuments || window.matchMedia('(pointer: coarse)').matches;
+const pickingRangeEnd = defineModel<boolean>('pickingRangeEnd', {
+  required: true,
+});
+const practiceLoop = defineModel<boolean>('practiceLoop', { required: true });
+const exerciseLabel = computed(() =>
+  t(($) => $.dialog.playbackSettings.playExercise, { ns: 'dialog' }),
+);
+const selectionLabel = computed(() =>
+  t(($) => $.dialog.playbackSettings.playSelection, { ns: 'dialog' }),
+);
+const loopLabel = computed(() =>
+  t(($) => $.dialog.playbackSettings.practiceLoop, { ns: 'dialog' }),
+);
+const pickerLabel = computed(() =>
+  t(($) => $.dialog.playbackSettings.pickExercise, { ns: 'dialog' }),
+);
+function practiceTitle(title: string) {
+  if (/^\d+[.)]?$/.test(title)) {
+    return t(($) => $.dialog.playbackSettings.exerciseNumber, {
+      ns: 'dialog',
+      number: parseInt(title),
+    });
+  }
+  const example = title.match(/^(= )?#(\d+)$/);
+  if (example) {
+    return (
+      (example[1] ?? '') +
+      t(($) => $.dialog.playbackSettings.exampleNumber, {
+        ns: 'dialog',
+        number: Number(example[2]),
+      })
+    );
+  }
+  return title;
+}
+function pickExercise(event: Event) {
+  const select = event.target as HTMLSelectElement;
+  emit('pick-exercise', props.practiceUnits[select.selectedIndex - 1]);
+  select.blur();
+}
 const { platformService } = useEditorServices();
 const playLabel = computed(() =>
   props.audioState === AudioState.Playing
@@ -1007,7 +1139,8 @@ function resetZoomInput() {
   grid-column: 1/-1;
   grid-row: 2;
 }
-.quick-actions .is-text {
+.quick-actions .is-text,
+.audio-container .is-text {
   width: auto;
   padding-inline: 0.5rem;
 }

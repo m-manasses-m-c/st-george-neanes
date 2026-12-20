@@ -224,6 +224,7 @@ import type {
   PlaybackOptions,
   PlaybackSequenceEvent,
 } from '@/services/audio/PlaybackService';
+import { getPracticeUnits, type PracticeUnit } from '@/services/audio/Practice';
 import { defaultFrequencyVou, readFrequencyVou } from '@/services/audio/tuning';
 import {
   type DocumentSaveResult,
@@ -2123,8 +2124,22 @@ const pageInteraction = computed(() => ({
   isLyricsLocked: (element: ScoreElement) =>
     staffForElement(element)?.lyrics.locked ?? true,
 }));
+const pickingRangeEnd = ref(false);
+watch(selectedElement, () => {
+  pickingRangeEnd.value = false;
+});
 const pageHandlers: ScorePageHandlers = {
   selectElement: (element) => {
+    if (
+      pickingRangeEnd.value &&
+      element.elementType === ElementType.Note &&
+      isMainStaff.value &&
+      score.value.staff.elements.includes(element)
+    ) {
+      pickingRangeEnd.value = false;
+      setSelectionRange(element);
+      return;
+    }
     selectedElement.value = element;
   },
   returnToFootnoteReference: (element) => {
@@ -4121,6 +4136,27 @@ function onKeydown(event: KeyboardEvent) {
 
   if (event.defaultPrevented || editorShortcutIgnored) {
     return;
+  }
+
+  if (event.altKey && event.shiftKey && !event.ctrlKey && !event.metaKey) {
+    if (
+      event.code === 'KeyE' ||
+      event.code === 'KeyS' ||
+      event.code === 'KeyL'
+    ) {
+      event.preventDefault();
+      if (event.repeat) {
+        return;
+      }
+      if (event.code === 'KeyL') {
+        practiceLoop.value = !practiceLoop.value;
+      } else if (event.code === 'KeyE') {
+        playExercise();
+      } else {
+        playSelection();
+      }
+      return;
+    }
   }
 
   // Handle undo / redo
@@ -8109,26 +8145,91 @@ function alignZoomFitScroll(mode: ZoomFitMode, zoomValue: number) {
   });
 }
 
-async function playAudio() {
+const practiceUnits = computed(() =>
+  getPracticeUnits(score.value.staff.elements),
+);
+const currentUnit = computed(() => {
+  if (!isMainStaff.value) {
+    return;
+  }
+  const cursor =
+    selectionRange.value?.end ??
+    selectedLyrics.value?.index ??
+    selectedElementIndex.value;
+  return practiceUnits.value.find(
+    (unit) => unit.start <= cursor && cursor <= unit.end,
+  );
+});
+const canPlaySelection = computed(
+  () =>
+    isMainStaff.value &&
+    [...selectedRangeElements.value].some(
+      (element) => element.elementType === ElementType.Note,
+    ),
+);
+const practiceLoop = ref(false);
+watch(practiceLoop, (enabled) => audioService.setPracticeLoop(enabled));
+
+function playExercise(unit: PracticeUnit | undefined = currentUnit.value) {
+  if (unit) {
+    void playAudio(unit);
+  }
+}
+
+function pickExercise(unit: PracticeUnit) {
+  if (audioService.state !== AudioState.Stopped) {
+    stopAudio();
+  }
+  const title = score.value.staff.elements[unit.start];
+  selectedElement.value = score.value.staff.elements[unit.start + 1];
+  const pageIndex = title.page - 1;
+  pages.value[pageIndex].isVisible = true;
+  nextTick(() =>
+    pagesRef.value?.[pageIndex]
+      ?.querySelector('#element-' + title.id)
+      ?.scrollIntoView({ block: 'start' }),
+  );
+  playExercise(unit);
+}
+
+function playSelection() {
+  const range = getNormalizedSelectionRange();
+  if (range && canPlaySelection.value) {
+    void playAudio(range);
+  }
+}
+
+async function playAudio(range?: ScoreElementSelectionRange) {
   try {
+    if (range && audioService.state !== AudioState.Stopped) {
+      stopAudio();
+    }
     if (audioService.state === AudioState.Stopped) {
       playbackEvents.value = playbackService.computePlaybackSequence(
         score.value.staff.elements,
         effectiveAudioOptions.value,
         score.value.pageSetup.chrysanthineAccidentals,
+        range,
       );
 
       if (playbackEvents.value.length === 0) {
         return;
       }
 
-      const startAt = playbackEvents.value.find(
-        (x) =>
-          x.elementIndex >=
-          (isMainStaff.value ? selectedElementIndex.value : 0),
-      );
+      const startAt = range
+        ? playbackEvents.value[0]
+        : playbackEvents.value.find(
+            (x) =>
+              x.elementIndex >=
+              (isMainStaff.value ? selectedElementIndex.value : 0),
+          );
 
-      await audioService.play(playbackEvents.value, audioOptions, startAt);
+      await audioService.play(
+        playbackEvents.value,
+        audioOptions,
+        startAt,
+        range ? practiceLoop.value : undefined,
+      );
 
       if (startAt) {
         selectedWorkspace.value.playbackTime = startAt.absoluteTime;
@@ -10495,12 +10596,20 @@ function renderTabLabel(tab: Tab) {
       @import-pdf="pdfPicker?.click()"
     />
     <ToolbarMain
+      v-model:practice-loop="practiceLoop"
+      v-model:picking-range-end="pickingRangeEnd"
+      :can-start-range="
+        isMainStaff && selectedElement?.elementType === ElementType.Note
+      "
       :neumes-visible="paneVisibility['neume-selector']"
       :lyrics-visible="paneVisibility.lyrics"
       :can-insert-page-break="isMainStaff"
       :entry-mode="entryMode"
       :zoom="zoom"
       :zoom-fit-mode="zoomFitMode"
+      :practice-units="practiceUnits"
+      :current-unit="currentUnit"
+      :can-play-selection="canPlaySelection"
       :audio-state="audioService.state"
       :audio-options="audioOptions"
       :playback-time="selectedWorkspace.playbackTime"
@@ -10545,7 +10654,10 @@ function renderTabLabel(tab: Tab) {
       @add-image="onClickAddImage"
       @delete-selected-element="deleteSelectedElement"
       @click="selectedLyrics = null"
-      @play-audio="playAudio"
+      @pick-exercise="pickExercise"
+      @play-exercise="playExercise()"
+      @play-selection="playSelection"
+      @play-audio="playAudio()"
       @open-page-setup="onFileMenuPageSetup"
       @find="onFileMenuFind"
       @open-playback-settings="openPlaybackSettingsDialog"

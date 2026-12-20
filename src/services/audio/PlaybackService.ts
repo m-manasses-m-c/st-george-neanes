@@ -6,6 +6,7 @@ import {
   Scale,
   ScaleNote,
 } from '@/models/Scales';
+import type { ScoreElementSelectionRange } from '@/models/ScoreElementSelectionRange';
 
 import type {
   AnalysisNode,
@@ -17,6 +18,7 @@ import type {
   TempoNode,
 } from './AnalysisService';
 import { AnalysisService, NodeType } from './AnalysisService';
+import { getPracticeUnits } from './Practice';
 import { defaultFrequencyVou, diFromVou } from './tuning';
 
 export interface PlaybackSequenceEvent {
@@ -143,6 +145,63 @@ export class PlaybackService {
     elements: ScoreElement[],
     options: PlaybackOptions,
     chrysanthineAccidentals: boolean,
+    range?: ScoreElementSelectionRange,
+  ) {
+    // Analyze complete units before trimming a selection. Pitch, ison and
+    // gorgons can depend on signs on either side of the selected notes.
+    const starts = getPracticeUnits(elements)
+      .map((unit) => unit.start)
+      .filter((start) => start > 0);
+    const events: PlaybackSequenceEvent[] = [];
+    let start = 0;
+    for (const end of [...starts, elements.length]) {
+      if (!range || (range.start < end && range.end >= start)) {
+        const section = starts.length ? elements.slice(start, end) : elements;
+        for (const event of this.computeEvents(
+          section,
+          options,
+          chrysanthineAccidentals,
+        )) {
+          if (
+            !range ||
+            (event.elementIndex >= range.start &&
+              event.elementIndex <= range.end)
+          ) {
+            events.push(event);
+          }
+        }
+      }
+      start = end;
+    }
+
+    // Calculate times
+    let time = 0;
+    let absoluteTime = 0;
+    let beats = 0;
+    let currentBpm = 120;
+    let currentBeatLength = this.beatLengthFromBpm(currentBpm);
+
+    for (const event of events) {
+      if (currentBpm != event.bpm) {
+        currentBpm = event.bpm;
+        currentBeatLength = this.beatLengthFromBpm(currentBpm);
+      }
+
+      time = beats * currentBeatLength;
+      event.transportTime = time;
+      beats += event.duration / currentBeatLength;
+
+      event.absoluteTime = absoluteTime;
+      absoluteTime += event.duration;
+    }
+
+    return events;
+  }
+
+  private computeEvents(
+    elements: ScoreElement[],
+    options: PlaybackOptions,
+    chrysanthineAccidentals: boolean,
   ) {
     const referenceDi = diFromVou(
       options.frequencyVou ?? defaultFrequencyVou,
@@ -243,27 +302,6 @@ export class PlaybackService {
       } else if (node.nodeType === NodeType.TempoNode) {
         this.handleTempo(node as TempoNode, workspace);
       }
-    }
-
-    // Calculate times
-    let time = 0;
-    let absoluteTime = 0;
-    let beats = 0;
-    let currentBpm = defaultBpm;
-    let currentBeatLength = this.beatLengthFromBpm(currentBpm);
-
-    for (const event of workspace.events) {
-      if (currentBpm != event.bpm) {
-        currentBpm = event.bpm;
-        currentBeatLength = this.beatLengthFromBpm(currentBpm);
-      }
-
-      time = beats * currentBeatLength;
-      event.transportTime = time;
-      beats += event.duration / currentBeatLength;
-
-      event.absoluteTime = absoluteTime;
-      absoluteTime += event.duration;
     }
 
     return workspace.events;

@@ -274,6 +274,14 @@
     "footnoteAsterisks": "*, **, ***, …"
   },
   "playbackSettings": {
+    "selectRange": "Select range",
+    "tapLastNote": "Tap last note",
+    "playExercise": "Play exercise",
+    "playSelection": "Play selection",
+    "practiceLoop": "Loop",
+    "pickExercise": "Play a lesson unit",
+    "exerciseNumber": "Exercise {{number}}",
+    "exampleNumber": "Example {{number}}",
     "root": "Playback Settings",
     "description": "Configure playback tuning, volume, scales, and alteration behavior.",
     "general": "General",

@@ -7,10 +7,12 @@ import {
   ModeKeyElement,
   NoteElement,
   TempoElement,
+  TextBoxElement,
 } from '../../models/Element';
 import {
   Accidental,
   Fthora,
+  GorgonNeume,
   Ison,
   Note,
   QuantitativeNeume,
@@ -19,6 +21,7 @@ import {
 import { Scale, ScaleNote } from '../../models/Scales';
 import type { PlaybackOptions } from './PlaybackService';
 import { PlaybackService, selectTracks } from './PlaybackService';
+import { getPracticeUnits } from './Practice';
 import { readFrequencyVou } from './tuning';
 expect.extend({ toBeDeepCloseTo, toMatchCloseTo });
 
@@ -1167,3 +1170,93 @@ function getDiatonicFrequency(note: ScaleNote, alterationMoria: number = 0) {
 function changeFrequency(currentFrequency: number, moria: number) {
   return currentFrequency * Math.pow(2, moria / 72);
 }
+
+describe('practice playback', () => {
+  const service = new PlaybackService();
+  function note(
+    gorgon: GorgonNeume | null = null,
+    quantity = QuantitativeNeume.Ison,
+  ) {
+    const element = new NoteElement();
+    element.quantitativeNeume = quantity;
+    element.gorgonNeume = gorgon;
+    return element;
+  }
+  const silence = () => note(null, QuantitativeNeume.VareiaDotted);
+  const gorgon = () => note(GorgonNeume.Gorgon_Top);
+  const trigorgon = () => note(GorgonNeume.Trigorgon);
+  function play(
+    elements: ScoreElement[],
+    range?: { start: number; end: number },
+  ) {
+    elements.forEach((element, index) => (element.index = index));
+    return service.computePlaybackSequence(
+      elements,
+      getDefaultWorkspaceOptions(),
+      false,
+      range,
+    );
+  }
+  it.each([
+    {
+      notes: [note(), trigorgon(), note(), note()],
+      beats: [0.25, 0.25, 0.25, 0.25],
+    },
+    { notes: [silence(), gorgon(), note()], beats: [0.5, 0.5, 1] },
+    {
+      notes: [silence(), trigorgon(), note(), note(), note()],
+      beats: [0.25, 0.25, 0.25, 0.25, 1],
+    },
+    { notes: [silence(), note(), gorgon(), note()], beats: [1, 0.5, 0.5, 1] },
+    { notes: [note(), trigorgon()], beats: [0.25, 0.25] },
+  ])('plays the written durations $beats in beats', ({ notes, beats }) => {
+    const events = play(notes);
+    expect(events.map((e) => (e.duration * e.bpm) / 60)).toEqual(beats);
+    if (notes[0].quantitativeNeume === QuantitativeNeume.VareiaDotted) {
+      expect(events[0].type).toBe('rest');
+    }
+  });
+
+  it('retains pitches, ison and partial groups when clipping an inclusive selection', () => {
+    const first = note(null, QuantitativeNeume.Oligon);
+    first.ison = Ison.Pa;
+    const elements = [first, trigorgon(), note(), note(), note()];
+    const all = play(elements);
+    const events = play(elements, { start: 1, end: 2 });
+    expect(events.map((e) => e.elementIndex)).toEqual([1, 2]);
+    expect(events[0]).toMatchObject({
+      ...all[1],
+      absoluteTime: 0,
+      transportTime: 0,
+    });
+    expect(events[1].absoluteTime).toBe(events[0].duration);
+    expect(events[1].transportTime).toBe(events[0].duration);
+    expect(events[0].isonFrequency).toBeGreaterThan(0);
+    expect(selectTracks(events[0], 'ison').melody).toBeUndefined();
+    expect(selectTracks(events[0], 'melody').ison).toBeUndefined();
+  });
+
+  it('isolates a leading gorgon and ends the exercise before prose and the next unit', () => {
+    function title() {
+      const text = new TextBoxElement();
+      text.runningMarkerRole = 'section';
+      return text;
+    }
+    const elements = [
+      title(),
+      new ModeKeyElement(),
+      note(),
+      new TextBoxElement(),
+      title(),
+      new ModeKeyElement(),
+      gorgon(),
+      note(),
+    ];
+    const [a, b] = getPracticeUnits(elements);
+    expect(a.end).toBe(2);
+    const all = play(elements);
+    expect(all.map((e) => e.duration)).toEqual([0.5, 0.25, 0.5]);
+    expect(play(elements, a)).toEqual([all[0]]);
+    expect(play(elements, b).map((e) => e.elementIndex)).toEqual([6, 7]);
+  });
+});
