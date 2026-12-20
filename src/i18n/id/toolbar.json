@@ -93,7 +93,10 @@
     "showAmbitus": "Tampilkan Ambitus",
     "permanentEnharmonicZo": "Zo Enharmonik Permanen",
     "changeInitialMartyria": "Ubah Martyria Awal",
-    "useOptionalDiatonicFthoras": "Tampilkan Fthora Diatonik"
+    "useOptionalDiatonicFthoras": "Tampilkan Fthora Diatonik",
+    "rhythmOnly": "Hanya ritme (metronom)",
+    "rhythmOnlyHint": "Memutar klik untuk ritme, bukan nada.",
+    "rhythmOnlyLabel": "Hanya ritme"
   },
   "neume": {
     "neumeSelect": "Pilih Neuma",
@@ -173,5 +176,25 @@
     "floatPane": "Apungkan Panel",
     "hidePane": "Sembunyikan Panel",
     "showPane": "Tampilkan Panel"
+  },
+  "interpretation": {
+    "description": "Buat kombinasi neuma tertulis terdengar seperti yang lain saat diputar. Partitur itu sendiri tidak berubah.",
+    "addRule": "Tambah aturan",
+    "import": "Impor",
+    "export": "Ekspor",
+    "importError": "Berkas itu bukan berkas interpretasi.",
+    "empty": "Belum ada aturan. Pilih beberapa neuma di partitur lalu tambahkan aturan.",
+    "enabled": "Aturan aktif",
+    "name": "Nama aturan",
+    "namePlaceholder": "Nama aturan",
+    "defaultName": "Aturan {{number}}",
+    "moveUp": "Pindah ke atas",
+    "moveDown": "Pindah ke bawah",
+    "delete": "Hapus aturan",
+    "written": "Tertulis",
+    "soundsLike": "Terdengar seperti",
+    "noSigns": "Belum ada neuma",
+    "useSelection": "Gunakan pilihan",
+    "useSelectionHint": "Gunakan neuma yang dipilih di partitur"
   }
 }

@@ -158,7 +158,14 @@ export function convertLesson(
         styles.Section,
       );
       title.runningMarkerRole = 'section';
-      const key = chooseKey(group) ?? new ModeKeyElement();
+      let key = chooseKey(group);
+      if (key == null) {
+        // An example with no starting martyria is a rhythm exercise. A
+        // labeled sign (such as an interval table entry) keeps sounding
+        // from Pa so its interval can be heard.
+        key = new ModeKeyElement();
+        key.rhythmOnly = !label;
+      }
       result.push(title, key, ...group);
       const caption = rowCaptions.shift();
       if (caption) {

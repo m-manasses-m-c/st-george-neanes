@@ -204,6 +204,31 @@
 
       <Field orientation="horizontal">
         <Switch
+          id="properties-mode-key-rhythm-only"
+          :model-value="element.rhythmOnly"
+          @update:model-value="
+            $emit('update', {
+              rhythmOnly: $event === true,
+            } as Partial<ModeKeyElement>)
+          "
+        />
+        <FieldLabel
+          for="properties-mode-key-rhythm-only"
+          :title="
+            $t(($) => $.toolbar.initialMartyria.rhythmOnlyHint, {
+              ns: 'toolbar',
+            })
+          "
+          >{{
+            $t(($) => $.toolbar.initialMartyria.rhythmOnly, {
+              ns: 'toolbar',
+            })
+          }}</FieldLabel
+        >
+      </Field>
+
+      <Field orientation="horizontal">
+        <Switch
           id="properties-mode-key-ignore-attractions"
           :model-value="element.ignoreAttractions"
           @update:model-value="

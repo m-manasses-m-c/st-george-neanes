@@ -1,4 +1,29 @@
 @media screen and (pointer: coarse) {
+  /* The score handles pinch itself, so the browser never zooms the app's
+     toolbars and panes. One-finger scrolling still works everywhere. */
+  html {
+    touch-action: pan-x pan-y;
+  }
+  /* The toolbar for the selected neume, text box, etc. is one row that
+     scrolls sideways, so it never covers the score and panes. */
+  .contextual-toolbar-panel {
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: thin;
+    mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
+  }
+  .contextual-toolbar-panel .chrome-toolbar,
+  .contextual-toolbar-panel .chrome-toolbar-row {
+    flex-wrap: nowrap;
+    width: max-content;
+    min-width: 100%;
+  }
+  .contextual-toolbar-panel .chrome-toolbar {
+    padding-inline-end: 28px;
+  }
+  .contextual-toolbar-panel .chrome-toolbar-row {
+    flex: none;
+  }
   #app {
     height: 100dvh;
     padding: env(safe-area-inset-top) env(safe-area-inset-right)

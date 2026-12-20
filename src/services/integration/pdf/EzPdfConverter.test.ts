@@ -446,8 +446,14 @@ describe('EZ lessons', () => {
     const units = getPracticeUnits(elements);
     expect(units.map((u) => u.title)).toEqual(['7', '8']);
     const [a, b] = units;
-    expect(elements[a.start + 1]).toMatchObject({ scaleNote: ScaleNote.Pa });
-    expect(elements[b.start + 1]).toMatchObject({ scaleNote: ScaleNote.Thi });
+    expect(elements[a.start + 1]).toMatchObject({
+      scaleNote: ScaleNote.Pa,
+      rhythmOnly: false,
+    });
+    expect(elements[b.start + 1]).toMatchObject({
+      scaleNote: ScaleNote.Thi,
+      rhythmOnly: false,
+    });
     expect(elements[a.end]).toMatchObject({
       note: Note.Thi,
       measureBarRight: MeasureBar.MeasureBarDouble,
@@ -488,6 +494,10 @@ describe('EZ lessons', () => {
     const units = getPracticeUnits(elements);
     expect(units).toHaveLength(3);
     expect(units[1].title).toContain('=');
+    // Examples with no starting martyria are rhythm exercises.
+    expect(
+      units.map((u) => (elements[u.start + 1] as ModeKeyElement).rhythmOnly),
+    ).toEqual([true, true, true]);
     expect(elements[units[1].end]).toMatchObject({
       measureBarRight: MeasureBar.MeasureBarDouble,
     });

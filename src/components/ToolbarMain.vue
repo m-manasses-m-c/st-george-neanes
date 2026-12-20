@@ -1316,11 +1316,39 @@ function resetZoomInput() {
   .quick-actions {
     order: -1;
   }
+  /* Rows that scroll sideways fade at the edge, so it shows there is more. */
+  .toolbar-left {
+    padding-inline-end: 24px;
+    mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
+  }
+  /* Phones in portrait: every playback control stays in view on wrapped
+     lines instead of scrolling off the edge. */
+  @media (max-width: 700px) and (min-height: 521px) {
+    .toolbar-playback-section {
+      overflow-x: visible;
+    }
+    .toolbar-playback-controls,
+    .audio-container {
+      flex-wrap: wrap;
+      min-width: 0;
+      width: 100%;
+    }
+  }
   @media (max-height: 520px) {
     .main-toolbar {
       display: flex;
       flex-wrap: nowrap;
       overflow-x: auto;
+      padding-inline-end: 24px;
+      mask-image: linear-gradient(
+        to right,
+        #000 calc(100% - 24px),
+        transparent
+      );
+    }
+    .toolbar-left {
+      mask-image: none;
+      padding-inline-end: 0;
     }
     .toolbar-playback-section,
     .toolbar-left {

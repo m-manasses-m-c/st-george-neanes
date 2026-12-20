@@ -1315,6 +1315,8 @@ export class ModeKeyElement extends ScoreElement {
   public useDefaultStyle: boolean = true;
   public ignoreAttractions: boolean = false;
   public permanentEnharmonicZo: boolean = false;
+  // A unit with no starting pitch: playback sounds only its rhythm.
+  public rhythmOnly: boolean = false;
   public ambitusLowNote: Note = Note.Pa;
   public ambitusLowRootSign: RootSign = RootSign.Alpha;
   public ambitusHighNote: Note = Note.Pa;
@@ -1423,6 +1425,7 @@ export class ModeKeyElement extends ScoreElement {
       useDefaultStyle: this.useDefaultStyle,
       ignoreAttractions: this.ignoreAttractions,
       permanentEnharmonicZo: this.permanentEnharmonicZo,
+      rhythmOnly: this.rhythmOnly,
       showAmbitus: this.showAmbitus,
     } as Partial<ModeKeyElement>;
   }

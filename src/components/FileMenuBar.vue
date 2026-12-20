@@ -340,6 +340,14 @@
             {{ $t(($) => $.menu.view.lyrics, { ns: 'menu' }) }}
           </MenubarCheckboxItem>
           <MenubarCheckboxItem
+            :model-value="props.paneVisibility.interpretation"
+            @update:model-value="
+              onTogglePaneClick('interpretation', $event === true)
+            "
+          >
+            {{ $t(($) => $.menu.view.interpretation, { ns: 'menu' }) }}
+          </MenubarCheckboxItem>
+          <MenubarCheckboxItem
             v-if="props.showDeveloperPanels"
             :model-value="props.paneVisibility.developer"
             @update:model-value="

@@ -49,6 +49,7 @@ import ExportDialog from '@/components/ExportDialog.vue';
 import FileMenuBar from '@/components/FileMenuBar.vue';
 import FootnoteContextMenu from '@/components/FootnoteContextMenu.vue';
 import FootnotePropertiesDialog from '@/components/FootnotePropertiesDialog.vue';
+import InterpretationPane from '@/components/InterpretationPane.vue';
 import LyricsPane from '@/components/LyricsPane.vue';
 import McpSetupDialog from '@/components/McpSetupDialog.vue';
 import ModeKeyDialog from '@/components/ModeKeyDialog.vue';
@@ -220,6 +221,10 @@ import {
   AudioServiceEventNames,
   AudioState,
 } from '@/services/audio/AudioService';
+import {
+  type InterpretationRule,
+  toInterpretationSign,
+} from '@/services/audio/Interpretation';
 import type {
   PlaybackOptions,
   PlaybackSequenceEvent,
@@ -296,6 +301,7 @@ import { resolveFontCss } from '@/utils/fontStyle';
 import { getCursorPosition } from '@/utils/getCursorPosition';
 import { getFileNameFromPath } from '@/utils/getFileNameFromPath';
 import { isElectron } from '@/utils/isElectron';
+import { isTouchDevice } from '@/utils/isTouchDevice';
 import { resolvePageMargins } from '@/utils/PageMargins';
 import {
   getDisplayedPageNumber,
@@ -3914,7 +3920,7 @@ function scheduleZoomWheelDeltaReset() {
 }
 
 function createZoomWheelAnchor(
-  event: WheelEvent,
+  event: Pick<MouseEvent, 'target' | 'clientX' | 'clientY'>,
   pageBackgroundElement: HTMLElement,
   zoomValue: number,
 ): ZoomWheelAnchor {
@@ -4007,6 +4013,66 @@ function applyZoomWheelStep(
 
   if (zoomToNearestStep(direction)) {
     restoreZoomWheelAnchor(anchor, pageBackgroundElement, previousZoom);
+  }
+}
+
+// Two-finger pinch on a touch screen zooms the score around the point
+// between the fingers. The browser's own page zoom is turned off in app.css.
+let pinch: { distance: number; zoom: number } | null = null;
+let pinchFrame = 0;
+
+function touchDistance(touches: TouchList) {
+  return Math.hypot(
+    touches[0].clientX - touches[1].clientX,
+    touches[0].clientY - touches[1].clientY,
+  );
+}
+
+function onPageBackgroundTouchStart(event: TouchEvent) {
+  if (event.touches.length === 2) {
+    pinch = { distance: touchDistance(event.touches), zoom: zoom.value };
+  }
+}
+
+function onPageBackgroundTouchMove(event: TouchEvent) {
+  if (pinch == null || event.touches.length !== 2 || dialogOpen.value) {
+    return;
+  }
+  event.preventDefault();
+
+  const element = event.currentTarget as HTMLElement;
+  const clientX = (event.touches[0].clientX + event.touches[1].clientX) / 2;
+  const clientY = (event.touches[0].clientY + event.touches[1].clientY) / 2;
+  const target = document.elementFromPoint(clientX, clientY);
+  const newZoom = Math.min(
+    MAX_ZOOM,
+    Math.max(
+      MIN_ZOOM,
+      Math.round(
+        ((pinch.zoom * touchDistance(event.touches)) / pinch.distance) * 100,
+      ) / 100,
+    ),
+  );
+
+  cancelAnimationFrame(pinchFrame);
+  pinchFrame = requestAnimationFrame(() => {
+    const previousZoom = zoom.value;
+    if (newZoom === previousZoom) {
+      return;
+    }
+    const anchor = createZoomWheelAnchor(
+      { target, clientX, clientY },
+      element,
+      previousZoom,
+    );
+    updateZoom(newZoom);
+    restoreZoomWheelAnchor(anchor, element, previousZoom);
+  });
+}
+
+function onPageBackgroundTouchEnd(event: TouchEvent) {
+  if (event.touches.length < 2) {
+    pinch = null;
   }
 }
 
@@ -5897,8 +5963,8 @@ async function load() {
 
           addWorkspace(workspace);
         } catch (error) {
-          // We couldn't load this workspace for some reason. Remove it from storage.
-          localStorage.removeItem(key);
+          // Keep the stored copy: it may be the only copy of unsaved work, and
+          // a later version of the app may be able to open it.
           console.error(error);
         }
       }
@@ -7156,6 +7222,12 @@ function updateTextBoxHeight(element: TextBoxElement, height: number) {
   saveDebounced();
 }
 
+function updateInterpretationRules(rules: InterpretationRule[]) {
+  score.value.interpretationRules = rules;
+  selectedWorkspace.value.hasUnsavedChanges = true;
+  save();
+}
+
 function updateModeKey(
   element: ModeKeyElement,
   newValues: Partial<ModeKeyElement>,
@@ -8133,6 +8205,16 @@ const canPlaySelection = computed(
       (element) => element.elementType === ElementType.Note,
     ),
 );
+const interpretationSelectionSigns = computed(() => {
+  const elements = selectionRange.value
+    ? [...selectedRangeElements.value]
+    : selectedElement.value
+      ? [selectedElement.value]
+      : [];
+  return elements
+    .filter((element) => element instanceof NoteElement)
+    .map(toInterpretationSign);
+});
 const practiceLoop = ref(false);
 watch(practiceLoop, (enabled) => audioService.setPracticeLoop(enabled));
 
@@ -8171,11 +8253,22 @@ async function playAudio(range?: ScoreElementSelectionRange) {
       stopAudio();
     }
     if (audioService.state === AudioState.Stopped) {
+      // Inside a lesson unit, ordinary playback ends with that unit.
+      const unit = range ? undefined : currentUnit.value;
+      if (unit) {
+        range = practiceLoop.value
+          ? unit
+          : {
+              start: Math.max(unit.start, selectedElementIndex.value),
+              end: unit.end,
+            };
+      }
       playbackEvents.value = playbackService.computePlaybackSequence(
         score.value.staff.elements,
         effectiveAudioOptions.value,
         score.value.pageSetup.chrysanthineAccidentals,
         range,
+        score.value.interpretationRules,
       );
 
       if (playbackEvents.value.length === 0) {
@@ -10149,7 +10242,7 @@ function addWorkspace(workspace: Workspace) {
   workspace.zoom = editorEnvironment.value.defaultZoom;
   workspace.zoomFitMode =
     editorEnvironment.value.defaultZoomFitMode ??
-    (window.AndroidDocuments ? 'page-width' : null);
+    (isTouchDevice() ? 'page-width' : null);
 
   workspaces.value.push(workspace);
 
@@ -10693,6 +10786,15 @@ function renderTabLabel(tab: Tab) {
           />
         </template>
 
+        <template #interpretation>
+          <InterpretationPane
+            :rules="score.interpretationRules"
+            :page-setup="score.pageSetup"
+            :selection-signs="interpretationSelectionSigns"
+            @update:rules="updateInterpretationRules"
+          />
+        </template>
+
         <template #developer>
           <DeveloperPane
             :generated-item-groups="developerPaneGeneratedItemGroups"
@@ -10817,6 +10919,10 @@ function renderTabLabel(tab: Tab) {
                   class="page-background chrome-paper-canvas"
                   @scroll="throttled.onScroll"
                   @wheel="onPageBackgroundWheel"
+                  @touchstart="onPageBackgroundTouchStart"
+                  @touchmove="onPageBackgroundTouchMove"
+                  @touchend="onPageBackgroundTouchEnd"
+                  @touchcancel="onPageBackgroundTouchEnd"
                 >
                   <div
                     v-for="(page, pageIndex) in filteredPages"

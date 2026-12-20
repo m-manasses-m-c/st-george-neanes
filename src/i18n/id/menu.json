@@ -78,7 +78,8 @@
       "wholePage": "Seluruh Halaman"
     },
     "resetLayout": "Atur Ulang Tata Letak",
-    "generateTestFiles": "Hasilkan File Uji (Debug)"
+    "generateTestFiles": "Hasilkan File Uji (Debug)",
+    "interpretation": "Interpretasi"
   },
   "window": {
     "root": "Jendela",

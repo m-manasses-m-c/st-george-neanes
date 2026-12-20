@@ -78,7 +78,8 @@
       "wholePage": "Whole Page"
     },
     "resetLayout": "Reset Layout",
-    "generateTestFiles": "Generate Test Files (Debug)"
+    "generateTestFiles": "Generate Test Files (Debug)",
+    "interpretation": "Interpretation"
   },
   "window": {
     "root": "Window",

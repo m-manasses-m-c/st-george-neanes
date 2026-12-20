@@ -1,3 +1,4 @@
+import type { InterpretationRule } from '@/services/audio/Interpretation';
 import { isDisplayedPageNumberOdd } from '@/utils/PageNumbering';
 
 import type { ScoreElement } from './Element';
@@ -20,6 +21,7 @@ export class DocumentProperties {
 
 export class Score {
   public frequencyVou?: number;
+  public interpretationRules: InterpretationRule[] = [];
   public documentProperties: DocumentProperties = new DocumentProperties();
   public pageSetup: PageSetup = new PageSetup();
   public paragraphStyles: ParagraphStyle[] = createDefaultParagraphStyles();

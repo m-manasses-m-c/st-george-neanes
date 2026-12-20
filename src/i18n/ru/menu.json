@@ -78,7 +78,8 @@
       "wholePage": "Вся страница"
     },
     "resetLayout": "Восстановить расположение панелей",
-    "generateTestFiles": "Создать тестовые файлы (отладка)"
+    "generateTestFiles": "Создать тестовые файлы (отладка)",
+    "interpretation": "Интерпретация"
   },
   "window": {
     "root": "Окно",

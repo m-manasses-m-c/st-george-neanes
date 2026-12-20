@@ -72,6 +72,11 @@ import { DEFAULT_FONT_STYLE } from '@/utils/fontConstants';
 import { applyLegacyStyle, normalizeFontStyle } from '@/utils/fontStyle';
 import { applyAxes } from '@/utils/fontStyleAxes';
 
+import {
+  createInterpretationRule,
+  type InterpretationSign,
+  normalizeSign,
+} from './audio/Interpretation';
 import { readFrequencyVou } from './audio/tuning';
 
 interface IScore {
@@ -923,6 +928,16 @@ export class SaveService {
     if (s.frequencyVou != null) {
       score.frequencyVou = s.frequencyVou;
     }
+    if (s.interpretationRules.length) {
+      score.interpretationRules = s.interpretationRules.map(
+        ({ name, enabled, written, soundsLike }) => ({
+          name,
+          enabled,
+          written: written.map(normalizeSign),
+          soundsLike: soundsLike.map(normalizeSign),
+        }),
+      );
+    }
     score.documentProperties = new DocumentProperties_v1();
 
     score.pageSetup = new PageSetup_v1();
@@ -1665,6 +1680,7 @@ export class SaveService {
     element.showAmbitus = e.showAmbitus || undefined;
     element.useDefaultStyle = e.useDefaultStyle || undefined;
     element.permanentEnharmonicZo = e.permanentEnharmonicZo || undefined;
+    element.rhythmOnly = e.rhythmOnly || undefined;
   }
 
   public static LoadScore_v1(s: Score_v1) {
@@ -1673,6 +1689,16 @@ export class SaveService {
     score.staff = new Staff();
     score.staff.elements = [];
     score.frequencyVou = readFrequencyVou(s);
+    score.interpretationRules = (s.interpretationRules ?? []).map((rule) => ({
+      ...createInterpretationRule(
+        rule.name,
+        rule.written.map((sign) => normalizeSign(sign as InterpretationSign)),
+        rule.soundsLike.map((sign) =>
+          normalizeSign(sign as InterpretationSign),
+        ),
+      ),
+      enabled: rule.enabled !== false,
+    }));
     score.documentProperties = new DocumentProperties();
 
     score.pageSetup = new PageSetup();
@@ -2729,6 +2755,7 @@ export class SaveService {
     element.showAmbitus = e.showAmbitus === true;
     element.useDefaultStyle = e.useDefaultStyle === true;
     element.permanentEnharmonicZo = e.permanentEnharmonicZo === true;
+    element.rhythmOnly = e.rhythmOnly === true;
 
     // For backwards compatibility, we check the current mode key templates
     // to fill out the fthora if it is missing.

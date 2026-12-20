@@ -189,6 +189,7 @@ const paneMenuItemIds: Record<WorkspacePaneId, string> = {
   developer: 'view-pane-developer',
   'neume-selector': 'view-pane-neume-selector',
   lyrics: 'view-pane-lyrics',
+  interpretation: 'view-pane-interpretation',
   properties: 'view-pane-properties',
 };
 const zoomMenuItemIds = {
@@ -2399,6 +2400,10 @@ function createMenu() {
           'lyrics',
           i18next.t(($) => $.menu.view.lyrics),
           'CmdOrCtrl+L',
+        ),
+        createPaneMenuItem(
+          'interpretation',
+          i18next.t(($) => $.menu.view.interpretation),
         ),
         createPaneMenuItem(
           'developer',

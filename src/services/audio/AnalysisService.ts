@@ -28,6 +28,7 @@ import {
 } from '@/models/Scales';
 
 import { LayoutService } from '../LayoutService';
+import { pitchShiftAfter } from './Interpretation';
 
 export interface AnalysisNode {
   nodeType: NodeType;
@@ -79,6 +80,7 @@ export class ModeKeyNode implements PitchNode {
   public scale: Scale = Scale.Diatonic;
   public ignoreAttractions: boolean = false;
   public permanentEnharmonicZo: boolean = false;
+  public rhythmOnly: boolean = false;
   public legetos: boolean = false;
   public skipScaleChange: boolean = false;
 }
@@ -148,6 +150,7 @@ export class AnalysisService {
     for (const element of elements) {
       if (element.elementType === ElementType.Note) {
         this.handleNote(element as NoteElement, workspace);
+        workspace.currentNote += pitchShiftAfter.get(element) ?? 0;
       } else if (element.elementType === ElementType.ModeKey) {
         this.handleModeKey(element as ModeKeyElement, workspace);
       } else if (
@@ -858,6 +861,7 @@ export class AnalysisService {
     modeKeyNode.scale = workspace.currentScale;
     modeKeyNode.ignoreAttractions = modeKeyElement.ignoreAttractions;
     modeKeyNode.permanentEnharmonicZo = modeKeyElement.permanentEnharmonicZo;
+    modeKeyNode.rhythmOnly = modeKeyElement.rhythmOnly;
     if (
       modeKeyElement.mode === 4 &&
       modeKeyElement.scale === Scale.Diatonic &&

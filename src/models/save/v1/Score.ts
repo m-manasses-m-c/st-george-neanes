@@ -7,6 +7,19 @@ import { Headers } from './Headers';
 import { PageSetup } from './PageSetup';
 import type { ParagraphStyle } from './Style';
 
+export interface InterpretationSign {
+  quantitativeNeume: string;
+  timeNeume: string | null;
+  gorgonNeume: string | null;
+}
+
+export interface InterpretationRule {
+  name: string;
+  enabled: boolean;
+  written: InterpretationSign[];
+  soundsLike: InterpretationSign[];
+}
+
 const ScoreVersion: string = '1.1';
 
 export { ScoreVersion };
@@ -19,6 +32,7 @@ export class DocumentProperties {
 export class Score {
   public frequencyVou?: number;
   public frequencyDi?: number;
+  public interpretationRules?: InterpretationRule[];
   public version: string = ScoreVersion;
   public appVersion: string = APP_VERSION;
   public documentProperties: DocumentProperties | undefined = undefined;

@@ -18,13 +18,17 @@ import type {
   TempoNode,
 } from './AnalysisService';
 import { AnalysisService, NodeType } from './AnalysisService';
+import { applyInterpretation, type InterpretationRule } from './Interpretation';
 import { getPracticeUnits } from './Practice';
 import { defaultFrequencyVou, diFromVou, readFrequencyVou } from './tuning';
 
 export interface PlaybackSequenceEvent {
   frequency?: number;
   isonFrequency?: number;
-  type: 'note' | 'rest';
+  // A click sounds only the rhythm of a sign in a rhythm-only unit.
+  type: 'note' | 'rest' | 'click';
+  // Set on rests inside a rhythm-only unit.
+  rhythm?: boolean;
   duration: number;
   transportTime: number;
   absoluteTime: number;
@@ -33,6 +37,36 @@ export interface PlaybackSequenceEvent {
 }
 
 export type PlaybackMode = 'both' | 'melody' | 'ison';
+
+const isRhythmEvent = (event: PlaybackSequenceEvent) =>
+  event.type === 'click' || (event.type === 'rest' && event.rhythm === true);
+
+/**
+ * Transport times of a steady beat under each run of rhythm-only events,
+ * starting with the run's first sign.
+ */
+export function getBeatTimes(events: readonly PlaybackSequenceEvent[]) {
+  const times: number[] = [];
+  let i = 0;
+  while (i < events.length) {
+    if (!isRhythmEvent(events[i])) {
+      i++;
+      continue;
+    }
+    const first = events[i];
+    while (i + 1 < events.length && isRhythmEvent(events[i + 1])) {
+      i++;
+    }
+    const last = events[i];
+    const end = last.transportTime + last.duration - 1e-6;
+    const beat = 60 / first.bpm;
+    for (let time = first.transportTime; time < end; time += beat) {
+      times.push(time);
+    }
+    i++;
+  }
+  return times;
+}
 
 export function selectTracks(event: PlaybackSequenceEvent, mode: PlaybackMode) {
   const unison = event.isonFrequency === -1;
@@ -122,6 +156,8 @@ export function createPlaybackOptions({
 export interface PlaybackWorkspace {
   events: PlaybackSequenceEvent[];
 
+  rhythmOnly: boolean;
+
   options: PlaybackOptions;
 
   frequency: number;
@@ -189,6 +225,7 @@ export class PlaybackService {
     options: PlaybackOptions,
     chrysanthineAccidentals: boolean,
     range?: ScoreElementSelectionRange,
+    interpretationRules: readonly InterpretationRule[] = [],
   ) {
     // Analyze complete units before trimming a selection. Pitch, ison and
     // gorgons can depend on signs on either side of the selected notes.
@@ -202,7 +239,7 @@ export class PlaybackService {
       if (!range || (range.start < end && range.end >= start)) {
         const section = starts.length ? elements.slice(start, end) : elements;
         for (const event of this.computeEvents(
-          section,
+          applyInterpretation(section, interpretationRules),
           resolvedOptions,
           chrysanthineAccidentals,
         )) {
@@ -256,6 +293,8 @@ export class PlaybackService {
 
     const workspace: PlaybackWorkspace = {
       events: [],
+
+      rhythmOnly: false,
 
       options,
 
@@ -682,6 +721,18 @@ export class PlaybackService {
       workspace,
     );
 
+    if (workspace.rhythmOnly) {
+      events.push({
+        type: 'click',
+        bpm: workspace.bpm,
+        duration: noteAtomNode.duration * workspace.beat,
+        transportTime: 0,
+        absoluteTime: 0,
+        elementIndex: noteAtomNode.elementIndex,
+      });
+      return;
+    }
+
     const event: PlaybackSequenceEvent = {
       frequency: alteredFrequency * 2 ** noteAtomNode.octaveOffset,
       isonFrequency: workspace.isonFrequency,
@@ -707,6 +758,7 @@ export class PlaybackService {
 
     const restEvent: PlaybackSequenceEvent = {
       type: 'rest',
+      ...(workspace.rhythmOnly && { rhythm: true }),
       bpm: workspace.bpm,
       duration: restNode.duration * workspace.beat,
       transportTime: 0,
@@ -731,6 +783,7 @@ export class PlaybackService {
     }
 
     // Reset workspace flags
+    workspace.rhythmOnly = modeKeyNode.rhythmOnly;
     workspace.legetos = modeKeyNode.legetos;
     workspace.lastAlterationMoria = 0;
     workspace.lastAlterationNote = ScaleNote.Pa;

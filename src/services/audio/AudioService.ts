@@ -8,7 +8,11 @@ import type {
   PlaybackSequenceEvent,
 } from '@/services/audio/PlaybackService';
 
-import { type PlaybackMode, selectTracks } from './PlaybackService';
+import {
+  getBeatTimes,
+  type PlaybackMode,
+  selectTracks,
+} from './PlaybackService';
 
 export enum AudioServiceEventNames {
   EventPlay = 'EventPlay',
@@ -35,6 +39,9 @@ export class AudioService {
   private output: Tone.Volume | null = null;
   private melodyLimiter: Tone.Limiter | null = null;
   private isonLimiter: Tone.Limiter | null = null;
+  // Rhythm-only units: a click per sign and a softer click per beat.
+  private clickSynth: Tone.Synth | null = null;
+  private beatSynth: Tone.Synth | null = null;
   private mode: PlaybackMode = 'both';
 
   setMode(mode: PlaybackMode) {
@@ -110,6 +117,26 @@ export class AudioService {
     return this.isonSynth;
   }
 
+  private getClickSynths() {
+    if (this.clickSynth == null || this.beatSynth == null) {
+      const envelope = {
+        attack: 0.001,
+        decay: 0.06,
+        sustain: 0,
+        release: 0.03,
+      };
+      this.clickSynth = new Tone.Synth({
+        oscillator: { type: 'triangle' },
+        envelope,
+      }).connect(this.melodyLimiter ?? this.getOutput());
+      this.beatSynth = new Tone.Synth({
+        oscillator: { type: 'sine' },
+        envelope,
+      }).connect(this.melodyLimiter ?? this.getOutput());
+    }
+    return { click: this.clickSynth, beat: this.beatSynth };
+  }
+
   private async initializeAudio(): Promise<{
     synth: Tone.Synth | Tone.FMSynth;
     isonSynth: Tone.Synth | Tone.FMSynth;
@@ -133,6 +160,8 @@ export class AudioService {
     this.output?.dispose();
     this.melodyLimiter?.dispose();
     this.isonLimiter?.dispose();
+    this.clickSynth?.dispose();
+    this.beatSynth?.dispose();
   }
 
   private practicing = false;
@@ -161,6 +190,9 @@ export class AudioService {
     this.mode = options.mode;
     synth.volume.value = options.volumeMelody;
     isonSynth.volume.value = options.volumeIson;
+    const clicks = this.getClickSynths();
+    clicks.click.volume.value = options.volumeMelody - 2;
+    clicks.beat.volume.value = options.volumeMelody - 12;
 
     this.currentIsonFrequency = 0;
 
@@ -209,6 +241,19 @@ export class AudioService {
 
         toneEvent.start(event.transportTime);
         this.toneEvents.push(toneEvent);
+      } else if (event.type === 'click') {
+        const toneEvent = new ToneEvent((time) => {
+          if (this.state !== AudioState.Playing) {
+            return;
+          }
+          this.currentEvent = event;
+          Tone.getTransport().bpm.value = event.bpm;
+          clicks.click.triggerAttackRelease(1568, 0.04, time);
+          EventBus.$emit(AudioServiceEventNames.EventPlay, event);
+        });
+
+        toneEvent.start(event.transportTime);
+        this.toneEvents.push(toneEvent);
       } else if (event.type === 'rest') {
         const toneEvent = new ToneEvent((time) => {
           if (this.state !== AudioState.Playing) {
@@ -230,6 +275,17 @@ export class AudioService {
         toneEvent.start(event.transportTime);
         this.toneEvents.push(toneEvent);
       }
+    }
+
+    // A steady beat under each run of rhythm-only signs keeps the tempo audible.
+    for (const beatTime of getBeatTimes(events)) {
+      const toneEvent = new ToneEvent((time) => {
+        if (this.state === AudioState.Playing) {
+          clicks.beat.triggerAttackRelease(784, 0.03, time);
+        }
+      });
+      toneEvent.start(beatTime);
+      this.toneEvents.push(toneEvent);
     }
 
     const finishEvent = new ToneEvent((time) => {

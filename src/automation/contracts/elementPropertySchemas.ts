@@ -501,6 +501,7 @@ export const elementPropertySchemas = {
     useDefaultStyle: z.boolean(),
     ignoreAttractions: z.boolean(),
     permanentEnharmonicZo: z.boolean(),
+    rhythmOnly: z.boolean(),
     showAmbitus: z.boolean(),
     tempo: z.enum(Neumes.TempoSign).optional(),
     tempoAlignRight: z.boolean(),

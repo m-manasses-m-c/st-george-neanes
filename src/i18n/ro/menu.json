@@ -78,7 +78,8 @@
       "wholePage": "Pagină întreagă"
     },
     "resetLayout": "Resetează aranjarea",
-    "generateTestFiles": "Generează fișiere de test (debugare)"
+    "generateTestFiles": "Generează fișiere de test (debugare)",
+    "interpretation": "Interpretare"
   },
   "window": {
     "root": "Fereastră",

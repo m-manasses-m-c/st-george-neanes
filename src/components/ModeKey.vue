@@ -4,42 +4,52 @@
     :style="style"
     @click="$emit('select-single')"
   >
-    <Neume :neume="ModeSign.Ekhos" />
-    <Neume v-if="element.isPlagal" :neume="ModeSign.Plagal" />
-    <Neume v-if="element.isVarys" :neume="ModeSign.Varys" />
-    <Neume :neume="element.martyria" />
-    <Neume v-if="element.note != null" :neume="element.note" />
-    <Neume
-      v-if="element.fthoraAboveNote != null"
-      :neume="element.fthoraAboveNote"
-    />
-    <Neume
-      v-if="element.quantitativeNeumeAboveNote != null"
-      :neume="element.quantitativeNeumeAboveNote"
-    />
-    <Neume v-if="element.note2 != null" :neume="element.note2" />
-    <Neume
-      v-if="element.fthoraAboveNote2 != null"
-      :neume="element.fthoraAboveNote2"
-    />
-    <Neume
-      v-if="element.quantitativeNeumeAboveNote2 != null"
-      :neume="element.quantitativeNeumeAboveNote2"
-    />
-    <Neume
-      v-if="element.quantitativeNeumeRight != null"
-      :neume="element.quantitativeNeumeRight"
-      :style="quantitativeNeumeRightStyle"
-    />
-    <Neume
-      v-if="element.fthoraAboveQuantitativeNeumeRight != null"
-      :neume="element.fthoraAboveQuantitativeNeumeRight"
-    />
-    <Neume
-      v-if="element.tempo != null && !element.tempoAlignRight"
-      :neume="element.tempo"
-      :style="tempoStyle"
-    />
+    <span v-if="element.rhythmOnly" class="rhythm-only">
+      <PhMetronome class="rhythm-only-icon" />
+      {{
+        $t(($) => $.toolbar.initialMartyria.rhythmOnlyLabel, {
+          ns: 'toolbar',
+        })
+      }}
+    </span>
+    <template v-else>
+      <Neume :neume="ModeSign.Ekhos" />
+      <Neume v-if="element.isPlagal" :neume="ModeSign.Plagal" />
+      <Neume v-if="element.isVarys" :neume="ModeSign.Varys" />
+      <Neume :neume="element.martyria" />
+      <Neume v-if="element.note != null" :neume="element.note" />
+      <Neume
+        v-if="element.fthoraAboveNote != null"
+        :neume="element.fthoraAboveNote"
+      />
+      <Neume
+        v-if="element.quantitativeNeumeAboveNote != null"
+        :neume="element.quantitativeNeumeAboveNote"
+      />
+      <Neume v-if="element.note2 != null" :neume="element.note2" />
+      <Neume
+        v-if="element.fthoraAboveNote2 != null"
+        :neume="element.fthoraAboveNote2"
+      />
+      <Neume
+        v-if="element.quantitativeNeumeAboveNote2 != null"
+        :neume="element.quantitativeNeumeAboveNote2"
+      />
+      <Neume
+        v-if="element.quantitativeNeumeRight != null"
+        :neume="element.quantitativeNeumeRight"
+        :style="quantitativeNeumeRightStyle"
+      />
+      <Neume
+        v-if="element.fthoraAboveQuantitativeNeumeRight != null"
+        :neume="element.fthoraAboveQuantitativeNeumeRight"
+      />
+      <Neume
+        v-if="element.tempo != null && !element.tempoAlignRight"
+        :neume="element.tempo"
+        :style="tempoStyle"
+      />
+    </template>
     <span class="right-container">
       <span v-if="element.showAmbitus" class="ambitus">
         <span class="ambitus-text">(</span>
@@ -65,6 +75,7 @@
 </template>
 
 <script setup lang="ts">
+import { PhMetronome } from '@phosphor-icons/vue';
 import type { CSSProperties, PropType, StyleValue } from 'vue';
 import { computed } from 'vue';
 
@@ -175,6 +186,19 @@ const ambitusStyleHigh = computed(() => {
 </script>
 
 <style scoped>
+.rhythm-only {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3em;
+  font-family: sans-serif;
+  font-size: 0.6em;
+}
+
+.rhythm-only-icon {
+  width: 1.2em;
+  height: 1.2em;
+}
+
 .mode-key-container {
   border: 1px solid transparent;
   box-sizing: border-box;

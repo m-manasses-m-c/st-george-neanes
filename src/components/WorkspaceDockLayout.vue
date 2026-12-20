@@ -53,6 +53,7 @@ import {
   createAllHiddenPaneVisibility,
   workspacePaneDefinitions,
 } from '@/models/WorkspacePane';
+import { isTouchDevice } from '@/utils/isTouchDevice';
 
 interface PaneDefinition {
   allowedEdges: readonly EdgeGroupPosition[];
@@ -207,8 +208,7 @@ const paneRegistry = buildPaneRegistry(paneDefinitions);
 const lastDockedEdgeByPanelId = new Map<string, EdgeGroupPosition>(
   paneDefinitions.map((pane) => [pane.id, pane.homeEdge]),
 );
-const touchLayout =
-  !!window.AndroidDocuments || window.matchMedia('(pointer: coarse)').matches;
+const touchLayout = isTouchDevice();
 const touchPanes = computed(() =>
   workspacePaneDefinitions.filter(
     (p) =>

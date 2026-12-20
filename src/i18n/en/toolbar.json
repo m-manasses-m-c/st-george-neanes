@@ -93,7 +93,10 @@
     "showAmbitus": "Show Ambitus",
     "permanentEnharmonicZo": "Permanent Enharmonic Zo",
     "changeInitialMartyria": "Change Initial Martyria",
-    "useOptionalDiatonicFthoras": "Show Diatonic Fthoræ"
+    "useOptionalDiatonicFthoras": "Show Diatonic Fthoræ",
+    "rhythmOnly": "Rhythm only (metronome)",
+    "rhythmOnlyHint": "Plays clicks for the rhythm instead of pitches.",
+    "rhythmOnlyLabel": "Rhythm only"
   },
   "neume": {
     "neumeSelect": "Neume Select",
@@ -173,5 +176,25 @@
     "floatPane": "Float Pane",
     "hidePane": "Hide Pane",
     "showPane": "Show Pane"
+  },
+  "interpretation": {
+    "description": "Make written neume combinations sound like others during playback. The score itself does not change.",
+    "addRule": "Add rule",
+    "import": "Import",
+    "export": "Export",
+    "importError": "That file is not an interpretation file.",
+    "empty": "No rules yet. Select some neumes in the score and add a rule.",
+    "enabled": "Rule enabled",
+    "name": "Rule name",
+    "namePlaceholder": "Rule name",
+    "defaultName": "Rule {{number}}",
+    "moveUp": "Move up",
+    "moveDown": "Move down",
+    "delete": "Delete rule",
+    "written": "Written",
+    "soundsLike": "Sounds like",
+    "noSigns": "No neumes yet",
+    "useSelection": "Use selection",
+    "useSelectionHint": "Use the neumes selected in the score"
   }
 }

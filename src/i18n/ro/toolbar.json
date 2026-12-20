@@ -93,7 +93,10 @@
     "showAmbitus": "Afișează ambitus",
     "permanentEnharmonicZo": "Zo enarmonic permanent",
     "changeInitialMartyria": "Schimbă mărturia inițială",
-    "useOptionalDiatonicFthoras": "Afișează ftoralele diatonice"
+    "useOptionalDiatonicFthoras": "Afișează ftoralele diatonice",
+    "rhythmOnly": "Doar ritm (metronom)",
+    "rhythmOnlyHint": "Redă clicuri pentru ritm în loc de înălțimi.",
+    "rhythmOnlyLabel": "Doar ritm"
   },
   "neume": {
     "neumeSelect": "Selectare neumă",
@@ -173,5 +176,25 @@
     "floatPane": "Mută panoul în fereastră flotantă",
     "hidePane": "Ascunde panoul",
     "showPane": "Afișează panoul"
+  },
+  "interpretation": {
+    "description": "Faceți ca anumite combinații de neume scrise să sune ca altele la redare. Partitura nu se schimbă.",
+    "addRule": "Adaugă regulă",
+    "import": "Importă",
+    "export": "Exportă",
+    "importError": "Acest fișier nu este un fișier de interpretare.",
+    "empty": "Nu există încă reguli. Selectați câteva neume în partitură și adăugați o regulă.",
+    "enabled": "Regulă activă",
+    "name": "Numele regulii",
+    "namePlaceholder": "Numele regulii",
+    "defaultName": "Regula {{number}}",
+    "moveUp": "Mută în sus",
+    "moveDown": "Mută în jos",
+    "delete": "Șterge regula",
+    "written": "Scris",
+    "soundsLike": "Sună ca",
+    "noSigns": "Încă nu există neume",
+    "useSelection": "Folosește selecția",
+    "useSelectionHint": "Folosește neumele selectate în partitură"
   }
 }
