@@ -838,6 +838,16 @@ export class AnalysisService {
     const restNode: RestNode = new RestNode();
     restNode.elementIndex = noteElement.index;
     restNode.duration = restMap.get(noteElement.quantitativeNeume)!;
+
+    // A gorgon on a rest shortens the rest and the note before it, as it
+    // would on a note: a rest of one beat with a gorgon lasts half a beat.
+    if (noteElement.gorgonNeume && restNode.duration > 0) {
+      workspace.gorgonIndexes.push({
+        neume: noteElement.gorgonNeume,
+        index: workspace.nodes.length,
+      });
+    }
+
     workspace.nodes.push(restNode);
   }
 
@@ -1073,11 +1083,7 @@ export class AnalysisService {
       let cur = gorgon.index - 1;
 
       // Rewind until we reach the first temporal node or the head node.
-      while (
-        cur > -1 &&
-        nodes[cur].nodeType !== NodeType.NoteAtomNode &&
-        nodes[cur].nodeType !== NodeType.RestNode
-      ) {
+      while (cur > -1 && !this.takesGorgonTime(nodes[cur])) {
         cur -= 1;
       }
 
@@ -1089,11 +1095,7 @@ export class AnalysisService {
 
       for (let i = 0; i < durations.length; i++) {
         // Advance until we reach the next temporal node.
-        while (
-          cur < nodes.length &&
-          nodes[cur].nodeType !== NodeType.NoteAtomNode &&
-          nodes[cur].nodeType !== NodeType.RestNode
-        ) {
+        while (cur < nodes.length && !this.takesGorgonTime(nodes[cur])) {
           cur += 1;
         }
         // A standalone illustration can end mid-group.
@@ -1112,6 +1114,15 @@ export class AnalysisService {
         cur += 1;
       }
     }
+  }
+
+  // Notes and rests take part in gorgon groups. Breath marks and crosses
+  // last no time, so a gorgon after one reaches back to the note before it.
+  private static takesGorgonTime(node: AnalysisNode) {
+    return (
+      node.nodeType === NodeType.NoteAtomNode ||
+      (node.nodeType === NodeType.RestNode && (node as RestNode).duration > 0)
+    );
   }
 
   private static normalizeAccidental(accidental: Accidental): Accidental {
@@ -1174,10 +1185,13 @@ const gorgonMap = new Map<GorgonNeume, number[]>([
   [GorgonNeume.DigorgonDottedLeft2, [0.75, 0.5, 0.75]],
   [GorgonNeume.DigorgonDottedRight, [0.75, 0.75, 0.5]],
   [GorgonNeume.Trigorgon, [0.75, 0.75, 0.75, 0.75]],
-  // TODO handle trigorgon dotted
-  [GorgonNeume.TrigorgonDottedLeft1, [0.75, 0.75, 0.75, 0.75]],
-  [GorgonNeume.TrigorgonDottedLeft2, [0.75, 0.75, 0.75, 0.75]],
-  [GorgonNeume.TrigorgonDottedRight, [0.75, 0.75, 0.75, 0.75]],
+  // A dotted trigorgon divides the beat into fifths: the dotted note gets
+  // two fifths and the others one fifth each. The dot sits before the first
+  // stroke, between the first two strokes, or after the last stroke, and
+  // marks the first, second or fourth note of the group.
+  [GorgonNeume.TrigorgonDottedLeft1, [3 / 5, 4 / 5, 4 / 5, 4 / 5]],
+  [GorgonNeume.TrigorgonDottedLeft2, [4 / 5, 3 / 5, 4 / 5, 4 / 5]],
+  [GorgonNeume.TrigorgonDottedRight, [4 / 5, 4 / 5, 4 / 5, 3 / 5]],
   // Secondary
   [GorgonNeume.GorgonSecondary, [0.5, 0.5]],
   [GorgonNeume.GorgonDottedLeftSecondary, [1 / 3, 2 / 3]],
@@ -1187,10 +1201,9 @@ const gorgonMap = new Map<GorgonNeume, number[]>([
   [GorgonNeume.DigorgonDottedLeft2Secondary, [0.75, 0.5, 0.75]],
   [GorgonNeume.DigorgonDottedRightSecondary, [0.75, 0.75, 0.5]],
   [GorgonNeume.TrigorgonSecondary, [0.75, 0.75, 0.75, 0.75]],
-  // TODO handle trigorgon dotted
-  [GorgonNeume.TrigorgonDottedLeft1Secondary, [0.75, 0.75, 0.75, 0.75]],
-  [GorgonNeume.TrigorgonDottedLeft2Secondary, [0.75, 0.75, 0.75, 0.75]],
-  [GorgonNeume.TrigorgonDottedRightSecondary, [0.75, 0.75, 0.75, 0.75]],
+  [GorgonNeume.TrigorgonDottedLeft1Secondary, [3 / 5, 4 / 5, 4 / 5, 4 / 5]],
+  [GorgonNeume.TrigorgonDottedLeft2Secondary, [4 / 5, 3 / 5, 4 / 5, 4 / 5]],
+  [GorgonNeume.TrigorgonDottedRightSecondary, [4 / 5, 4 / 5, 4 / 5, 3 / 5]],
 
   [GorgonNeume.Argon, [0.5, 0.5, -1]],
   [GorgonNeume.Hemiolion, [0.5, 0.5, -2]],

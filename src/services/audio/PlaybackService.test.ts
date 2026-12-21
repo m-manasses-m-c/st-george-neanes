@@ -1405,3 +1405,227 @@ describe('overlapping gorgon groups', () => {
     played.forEach((value, i) => expect(value).toBeCloseTo(expected[i]));
   });
 });
+
+// Values from the Chrysanthine system as described by the Unicode
+// technical note on Byzantine notation and the St. Anthony's Monastery
+// braille notation guide.
+describe('time signs', () => {
+  function note(
+    quantity: QuantitativeNeume = QuantitativeNeume.Ison,
+    gorgon: GorgonNeume | null = null,
+  ) {
+    const element = new NoteElement();
+    element.quantitativeNeume = quantity;
+    element.gorgonNeume = gorgon;
+    return element;
+  }
+  function beats(elements: ScoreElement[]) {
+    elements.forEach((element, index) => (element.index = index));
+    return new PlaybackService()
+      .computePlaybackSequence(elements, getDefaultWorkspaceOptions(), false)
+      .map((e) => (e.duration * e.bpm) / 60);
+  }
+  const ison = QuantitativeNeume.Ison;
+  const rest = QuantitativeNeume.VareiaDotted;
+  const third = 1 / 3;
+  const fifth = 1 / 5;
+
+  it.each([
+    {
+      name: 'gorgon',
+      notes: [note(), note(ison, GorgonNeume.Gorgon_Top), note()],
+      beats: [0.5, 0.5, 1],
+    },
+    {
+      name: 'gorgon dotted left',
+      notes: [note(), note(ison, GorgonNeume.GorgonDottedLeft), note()],
+      beats: [2 * third, third, 1],
+    },
+    {
+      name: 'gorgon dotted right',
+      notes: [note(), note(ison, GorgonNeume.GorgonDottedRight), note()],
+      beats: [third, 2 * third, 1],
+    },
+    {
+      name: 'digorgon',
+      notes: [note(), note(ison, GorgonNeume.Digorgon), note(), note()],
+      beats: [third, third, third, 1],
+    },
+    {
+      name: 'digorgon dotted left below',
+      notes: [
+        note(),
+        note(ison, GorgonNeume.DigorgonDottedLeft1),
+        note(),
+        note(),
+      ],
+      beats: [0.5, 0.25, 0.25, 1],
+    },
+    {
+      name: 'digorgon dotted left above',
+      notes: [
+        note(),
+        note(ison, GorgonNeume.DigorgonDottedLeft2),
+        note(),
+        note(),
+      ],
+      beats: [0.25, 0.5, 0.25, 1],
+    },
+    {
+      name: 'digorgon dotted right',
+      notes: [
+        note(),
+        note(ison, GorgonNeume.DigorgonDottedRight),
+        note(),
+        note(),
+      ],
+      beats: [0.25, 0.25, 0.5, 1],
+    },
+    {
+      name: 'trigorgon',
+      notes: [
+        note(),
+        note(ison, GorgonNeume.Trigorgon),
+        note(),
+        note(),
+        note(),
+      ],
+      beats: [0.25, 0.25, 0.25, 0.25, 1],
+    },
+    {
+      name: 'trigorgon dotted left below',
+      notes: [
+        note(),
+        note(ison, GorgonNeume.TrigorgonDottedLeft1),
+        note(),
+        note(),
+        note(),
+      ],
+      beats: [2 * fifth, fifth, fifth, fifth, 1],
+    },
+    {
+      name: 'trigorgon dotted left above',
+      notes: [
+        note(),
+        note(ison, GorgonNeume.TrigorgonDottedLeft2),
+        note(),
+        note(),
+        note(),
+      ],
+      beats: [fifth, 2 * fifth, fifth, fifth, 1],
+    },
+    {
+      name: 'trigorgon dotted right',
+      notes: [
+        note(),
+        note(ison, GorgonNeume.TrigorgonDottedRight),
+        note(),
+        note(),
+        note(),
+      ],
+      beats: [fifth, fifth, fifth, 2 * fifth, 1],
+    },
+    {
+      name: 'secondary trigorgon dotted right',
+      notes: [
+        note(),
+        note(ison, GorgonNeume.TrigorgonDottedRightSecondary),
+        note(),
+        note(),
+        note(),
+      ],
+      beats: [fifth, fifth, fifth, 2 * fifth, 1],
+    },
+    {
+      name: 'argon',
+      notes: [
+        note(),
+        note(QuantitativeNeume.KentemataPlusOligon, GorgonNeume.Argon),
+        note(),
+      ],
+      beats: [0.5, 0.5, 2, 1],
+    },
+    {
+      name: 'hemiolion',
+      notes: [
+        note(),
+        note(QuantitativeNeume.KentemataPlusOligon, GorgonNeume.Hemiolion),
+        note(),
+      ],
+      beats: [0.5, 0.5, 3, 1],
+    },
+    {
+      name: 'diargon',
+      notes: [
+        note(),
+        note(QuantitativeNeume.KentemataPlusOligon, GorgonNeume.Diargon),
+        note(),
+      ],
+      beats: [0.5, 0.5, 4, 1],
+    },
+    {
+      name: 'rests of one to four beats',
+      notes: [
+        note(rest),
+        note(QuantitativeNeume.VareiaDotted2),
+        note(QuantitativeNeume.VareiaDotted3),
+        note(QuantitativeNeume.VareiaDotted4),
+        note(),
+      ],
+      beats: [1, 2, 3, 4, 1],
+    },
+    {
+      name: 'a rest with a gorgon',
+      notes: [note(), note(rest, GorgonNeume.Gorgon_Top), note()],
+      beats: [0.5, 0.5, 1],
+    },
+    {
+      name: 'a rest with a digorgon',
+      notes: [note(), note(rest, GorgonNeume.Digorgon), note(), note()],
+      beats: [third, third, third, 1],
+    },
+    {
+      name: 'a gorgon after a rest',
+      notes: [note(rest), note(ison, GorgonNeume.Gorgon_Top), note()],
+      beats: [0.5, 0.5, 1],
+    },
+    {
+      name: 'a gorgon after a cross',
+      notes: [
+        note(),
+        note(QuantitativeNeume.Cross),
+        note(ison, GorgonNeume.Gorgon_Top),
+        note(),
+      ],
+      beats: [0.5, 0, 0.5, 1],
+    },
+    {
+      name: 'a gorgon after a breath mark',
+      notes: [
+        note(),
+        note(QuantitativeNeume.Breath),
+        note(ison, GorgonNeume.Gorgon_Top),
+        note(),
+      ],
+      beats: [0.5, 0, 0.5, 1],
+    },
+  ])('plays a $name', ({ notes, beats: expected }) => {
+    const actual = beats(notes);
+    expect(actual).toHaveLength(expected.length);
+    actual.forEach((value, index) =>
+      expect(value).toBeCloseTo(expected[index]),
+    );
+  });
+
+  it.each([
+    [TimeNeume.Klasma_Top, 2],
+    [TimeNeume.Hapli, 2],
+    [TimeNeume.Dipli, 3],
+    [TimeNeume.Tripli, 4],
+    [TimeNeume.Tetrapli, 5],
+  ])('lengthens a note with %s to %d beats', (timeNeume, expected) => {
+    const element = note();
+    element.timeNeume = timeNeume;
+    expect(beats([element, note()])).toEqual([expected, 1]);
+  });
+});
