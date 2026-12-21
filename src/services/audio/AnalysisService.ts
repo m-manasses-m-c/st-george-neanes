@@ -1082,7 +1082,6 @@ export class AnalysisService {
       }
 
       // If the piece starts with a gorgon, skip the first duration.
-      const takesFromPrevious = cur !== -1;
       if (cur === -1) {
         durations.shift();
         cur += 1;
@@ -1102,14 +1101,12 @@ export class AnalysisService {
           break;
         }
 
-        // Apply the gorgon. When gorgons stand on consecutive notes, the
-        // previous note has already given up its time to its own gorgon, so
-        // it keeps what it has rather than falling silent.
+        // Apply the gorgon. When gorgon groups overlap, as with gorgons,
+        // digorgons or trigorgons on consecutive notes, a shared note has
+        // already given its time to the earlier group, so it keeps what it
+        // has rather than falling silent or going negative.
         const affectedNode = nodes[cur] as TemporalNode;
-        if (
-          !(takesFromPrevious && i === 0) ||
-          affectedNode.duration - durations[i] > 0
-        ) {
+        if (affectedNode.duration - durations[i] > 1e-9) {
           affectedNode.duration -= durations[i];
         }
         cur += 1;

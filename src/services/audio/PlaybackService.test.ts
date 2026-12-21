@@ -1349,3 +1349,59 @@ describe('klasma and gorgon', () => {
     },
   );
 });
+
+describe('overlapping gorgon groups', () => {
+  function note(gorgon: GorgonNeume | null = null, klasma = false) {
+    const element = new NoteElement();
+    element.quantitativeNeume = QuantitativeNeume.Ison;
+    element.gorgonNeume = gorgon;
+    element.timeNeume = klasma ? TimeNeume.Klasma_Top : null;
+    return element;
+  }
+  function beats(elements: ScoreElement[]) {
+    elements.forEach((element, index) => (element.index = index));
+    return new PlaybackService()
+      .computePlaybackSequence(elements, getDefaultWorkspaceOptions(), false)
+      .map((e) => (e.duration * e.bpm) / 60);
+  }
+  const D = GorgonNeume.Digorgon;
+  const T = GorgonNeume.Trigorgon;
+  const third = 1 / 3;
+
+  it.each([
+    {
+      name: 'digorgons on consecutive notes',
+      notes: [note(), note(D), note(D), note(), note()],
+      beats: [third, third, third, third, 1],
+    },
+    {
+      name: 'a trigorgon starting on the last note of another',
+      notes: [note(), note(T), note(), note(T), note(), note(), note()],
+      beats: [0.25, 0.25, 0.25, 0.25, 0.25, 0.25, 1],
+    },
+    {
+      name: 'dotted gorgons on consecutive notes',
+      notes: [
+        note(),
+        note(GorgonNeume.GorgonDottedLeft),
+        note(GorgonNeume.GorgonDottedLeft),
+        note(),
+      ],
+      beats: [2 * third, third, third, 1],
+    },
+    {
+      name: 'a klasma followed by a digorgon',
+      notes: [note(null, true), note(D), note(), note()],
+      beats: [1 + third, third, third, 1],
+    },
+    {
+      name: 'a klasma followed by a trigorgon',
+      notes: [note(null, true), note(T), note(), note(), note()],
+      beats: [1.25, 0.25, 0.25, 0.25, 1],
+    },
+  ])('plays $name', ({ notes, beats: expected }) => {
+    const played = beats(notes);
+    expect(played).toHaveLength(expected.length);
+    played.forEach((value, i) => expect(value).toBeCloseTo(expected[i]));
+  });
+});
