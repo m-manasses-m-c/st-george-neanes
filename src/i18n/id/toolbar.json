@@ -177,7 +177,24 @@
     "hidePane": "Sembunyikan Panel",
     "showPane": "Tampilkan Panel"
   },
+  "mp3": {
+    "export": "Ekspor seluruh partitur sebagai MP3",
+    "rendering": "Membuat MP3…",
+    "empty": "Tidak ada not untuk diekspor.",
+    "failed": "Ekspor MP3 gagal."
+  },
   "interpretation": {
+    "copyActive": "Salin aturan aktif ke berkas baru",
+    "newFile": "Kumpulan aturan baru",
+    "file": "Aturan interpretasi",
+    "off": "Nonaktif",
+    "embedded": "Aturan dalam partitur ini",
+    "missing": "Aturan tidak tersedia. Nada dimainkan sesuai tulisan.",
+    "editFile": "Edit aturan",
+    "nextRule": "Aturan berikutnya",
+    "hint": "Pilih neuma tertulis, ketuk = lalu pilih neuma yang dinyanyikan. Ketuk Aturan berikutnya untuk memulai baris baru.",
+    "summary": "Aturan aktif: {{number}}",
+    "invalid": "Baris dilewati: {{lines}}. Tiap baris harus memiliki satu tanda = dengan neuma di kedua sisinya.",
     "description": "Buat kombinasi neuma tertulis terdengar seperti yang lain saat diputar. Partitur itu sendiri tidak berubah.",
     "addRule": "Tambah aturan",
     "import": "Impor",

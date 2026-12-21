@@ -177,7 +177,24 @@
     "hidePane": "Ascunde panoul",
     "showPane": "Afișează panoul"
   },
+  "mp3": {
+    "export": "Exportă întreaga partitură în format MP3",
+    "rendering": "Se creează fișierul MP3…",
+    "empty": "Nu există note de exportat.",
+    "failed": "Exportul MP3 a eșuat."
+  },
   "interpretation": {
+    "copyActive": "Copiază regulile active într-un fișier nou",
+    "newFile": "Set nou de reguli",
+    "file": "Reguli de interpretare",
+    "off": "Dezactivat",
+    "embedded": "Reguli salvate în această partitură",
+    "missing": "Setul de reguli nu este disponibil. Se redau notele scrise.",
+    "editFile": "Editează regulile",
+    "nextRule": "Regula următoare",
+    "hint": "Alegeți neumele scrise, apăsați = și alegeți neumele care se cântă. Apăsați „Regula următoare” pentru un rând nou.",
+    "summary": "Reguli active: {{number}}",
+    "invalid": "Rânduri omise: {{lines}}. Fiecare rând trebuie să aibă un singur = și neume de ambele părți.",
     "description": "Faceți ca anumite combinații de neume scrise să sune ca altele la redare. Partitura nu se schimbă.",
     "addRule": "Adaugă regulă",
     "import": "Importă",

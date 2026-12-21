@@ -11,6 +11,7 @@ export interface InterpretationSign {
   quantitativeNeume: string;
   timeNeume: string | null;
   gorgonNeume: string | null;
+  secondaryGorgonNeume?: string | null;
 }
 
 export interface InterpretationRule {
@@ -32,6 +33,8 @@ export class DocumentProperties {
 export class Score {
   public frequencyVou?: number;
   public frequencyDi?: number;
+  public isRuleset?: boolean;
+  public interpretationFileId?: string | null;
   public interpretationRules?: InterpretationRule[];
   public version: string = ScoreVersion;
   public appVersion: string = APP_VERSION;

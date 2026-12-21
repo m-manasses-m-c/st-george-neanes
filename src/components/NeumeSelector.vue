@@ -2,6 +2,7 @@
   <div
     ref="panelElement"
     class="neume-selector-panel"
+    :class="{ touch }"
     :style="neumeSelectorStyle"
   >
     <template v-for="(row, rowIndex) in neumeRows" :key="rowIndex">
@@ -35,6 +36,7 @@
                   @select="emit('select-quantitative-neume', variant)"
                 >
                   <Neume
+                    class="variant"
                     :neume="variant"
                     :font-family="pageSetup.neumeDefaultFontFamily"
                   />
@@ -49,15 +51,11 @@
                     emit('select-quantitative-neume', neume, item.gorgon)
                   "
                 >
-                  <Neume
-                    :neume="neume"
-                    :font-family="pageSetup.neumeDefaultFontFamily"
-                  />
-                  <Neume
-                    v-if="item.gorgon"
-                    :neume="item.gorgon"
-                    :font-family="pageSetup.neumeDefaultFontFamily"
-                  />
+                  <span
+                    class="variant"
+                    :style="{ fontFamily: pageSetup.neumeDefaultFontFamily }"
+                    >{{ variantText(neume, item.gorgon) }}</span
+                  >
                 </DropdownMenuItem>
               </template>
             </DropdownMenuContent>
@@ -100,365 +98,42 @@
               </div>
             </div>
           </div>
-          <template
-            v-else-if="
-              neume === QuantitativeNeume.OligonPlusHyporoePlusKentemata
-            "
+          <div
+            v-else-if="secondaryChoices.has(neume)"
+            class="menu-container"
+            @mousedown="openSecondaryMenu(neume)"
+            @mouseleave="selectedSecondaryGorgon = null"
           >
+            <Neume
+              class="neume"
+              :neume="neume"
+              :font-family="pageSetup.neumeDefaultFontFamily"
+              :tooltip="tooltip(neume)"
+            />
             <div
-              class="menu-container"
-              @mousedown="openHyporoeKentemataMenu"
-              @mouseleave="selectedSecondaryGorgon = null"
+              v-if="secondaryMenu === neume"
+              class="menu chrome-menu"
+              :class="{
+                down: shouldOpenMenuDown(
+                  rowIndex,
+                  secondaryGorgonMenuItems.length,
+                ),
+              }"
             >
-              <Neume
-                class="neume"
-                :neume="QuantitativeNeume.OligonPlusHyporoePlusKentemata"
-                :font-family="pageSetup.neumeDefaultFontFamily"
-                :tooltip="tooltip(neume)"
-              />
-
               <div
-                v-if="showHyporoeKentemataMenu"
-                class="menu chrome-menu"
-                :class="{
-                  down: shouldOpenMenuDown(
-                    rowIndex,
-                    secondaryGorgonMenuItems.length,
-                  ),
-                }"
+                v-for="item in getSecondaryGorgonMenuItems(rowIndex)"
+                :key="item.gorgon ?? neume"
+                class="menu-item chrome-menu-item"
+                @mouseenter="selectedSecondaryGorgon = item"
               >
-                <div
-                  v-for="menuItem in getSecondaryGorgonMenuItems(rowIndex)"
-                  :key="menuItem.gorgon as string"
-                  class="menu-item chrome-menu-item"
-                  @mouseenter="selectedSecondaryGorgon = menuItem"
+                <span
+                  class="variant"
+                  :style="{ fontFamily: pageSetup.neumeDefaultFontFamily }"
+                  >{{ variantText(neume, item.gorgon) }}</span
                 >
-                  <Neume
-                    class="neume"
-                    :neume="QuantitativeNeume.OligonPlusHyporoePlusKentemata"
-                    :font-family="pageSetup.neumeDefaultFontFamily"
-                    :tooltip="tooltip(neume)"
-                  />
-                  <Neume
-                    v-if="menuItem.gorgon != null"
-                    class="neume"
-                    :neume="menuItem.gorgon"
-                    :font-family="pageSetup.neumeDefaultFontFamily"
-                    :tooltip="tooltip(neume)"
-                  />
-                </div>
               </div>
             </div>
-          </template>
-          <template
-            v-else-if="neume === QuantitativeNeume.OligonPlusIsonPlusKentemata"
-          >
-            <div
-              class="menu-container"
-              @mousedown="openIsonKentemataMenu"
-              @mouseleave="selectedSecondaryGorgon = null"
-            >
-              <Neume
-                class="neume"
-                :neume="QuantitativeNeume.OligonPlusIsonPlusKentemata"
-                :font-family="pageSetup.neumeDefaultFontFamily"
-                :tooltip="tooltip(neume)"
-              />
-
-              <div
-                v-if="showIsonKentemataMenu"
-                class="menu chrome-menu"
-                :class="{
-                  down: shouldOpenMenuDown(
-                    rowIndex,
-                    secondaryGorgonMenuItems.length,
-                  ),
-                }"
-              >
-                <div
-                  v-for="menuItem in getSecondaryGorgonMenuItems(rowIndex)"
-                  :key="menuItem.gorgon as string"
-                  class="menu-item chrome-menu-item"
-                  @mouseenter="selectedSecondaryGorgon = menuItem"
-                >
-                  <Neume
-                    class="neume"
-                    :neume="QuantitativeNeume.OligonPlusIsonPlusKentemata"
-                    :font-family="pageSetup.neumeDefaultFontFamily"
-                    :tooltip="tooltip(neume)"
-                  />
-                  <Neume
-                    v-if="menuItem.gorgon != null"
-                    class="neume"
-                    :neume="menuItem.gorgon"
-                    :font-family="pageSetup.neumeDefaultFontFamily"
-                    :tooltip="tooltip(neume)"
-                  />
-                </div>
-              </div>
-            </div>
-          </template>
-          <template
-            v-else-if="
-              neume === QuantitativeNeume.OligonPlusApostrophosPlusKentemata
-            "
-          >
-            <div
-              class="menu-container"
-              @mousedown="openApostrophosKentemataMenu"
-              @mouseleave="selectedSecondaryGorgon = null"
-            >
-              <Neume
-                class="neume"
-                :neume="QuantitativeNeume.OligonPlusApostrophosPlusKentemata"
-                :font-family="pageSetup.neumeDefaultFontFamily"
-                :tooltip="tooltip(neume)"
-              />
-
-              <div
-                v-if="showApostrophosKentemataMenu"
-                class="menu chrome-menu"
-                :class="{
-                  down: shouldOpenMenuDown(
-                    rowIndex,
-                    secondaryGorgonMenuItems.length,
-                  ),
-                }"
-              >
-                <div
-                  v-for="menuItem in getSecondaryGorgonMenuItems(rowIndex)"
-                  :key="menuItem.gorgon as string"
-                  class="menu-item chrome-menu-item"
-                  @mouseenter="selectedSecondaryGorgon = menuItem"
-                >
-                  <Neume
-                    class="neume"
-                    :neume="
-                      QuantitativeNeume.OligonPlusApostrophosPlusKentemata
-                    "
-                    :font-family="pageSetup.neumeDefaultFontFamily"
-                    :tooltip="tooltip(neume)"
-                  />
-                  <Neume
-                    v-if="menuItem.gorgon != null"
-                    class="neume"
-                    :neume="menuItem.gorgon"
-                    :font-family="pageSetup.neumeDefaultFontFamily"
-                    :tooltip="tooltip(neume)"
-                  />
-                </div>
-              </div>
-            </div>
-          </template>
-          <template
-            v-else-if="
-              neume === QuantitativeNeume.OligonPlusElaphronPlusKentemata
-            "
-          >
-            <div
-              class="menu-container"
-              @mousedown="openElaphronKentemataMenu"
-              @mouseleave="selectedSecondaryGorgon = null"
-            >
-              <Neume
-                class="neume"
-                :neume="QuantitativeNeume.OligonPlusElaphronPlusKentemata"
-                :font-family="pageSetup.neumeDefaultFontFamily"
-                :tooltip="tooltip(neume)"
-              />
-
-              <div
-                v-if="showElaphronKentemataMenu"
-                class="menu chrome-menu"
-                :class="{
-                  down: shouldOpenMenuDown(
-                    rowIndex,
-                    secondaryGorgonMenuItems.length,
-                  ),
-                }"
-              >
-                <div
-                  v-for="menuItem in getSecondaryGorgonMenuItems(rowIndex)"
-                  :key="menuItem.gorgon as string"
-                  class="menu-item chrome-menu-item"
-                  @mouseenter="selectedSecondaryGorgon = menuItem"
-                >
-                  <Neume
-                    class="neume"
-                    :neume="QuantitativeNeume.OligonPlusElaphronPlusKentemata"
-                    :font-family="pageSetup.neumeDefaultFontFamily"
-                    :tooltip="tooltip(neume)"
-                  />
-                  <Neume
-                    v-if="menuItem.gorgon != null"
-                    class="neume"
-                    :neume="menuItem.gorgon"
-                    :font-family="pageSetup.neumeDefaultFontFamily"
-                    :tooltip="tooltip(neume)"
-                  />
-                </div>
-              </div>
-            </div>
-          </template>
-          <template
-            v-else-if="
-              neume ===
-              QuantitativeNeume.OligonPlusElaphronPlusApostrophosPlusKentemata
-            "
-          >
-            <div
-              class="menu-container"
-              @mousedown="openElaphronApostrophosKentemataMenu"
-              @mouseleave="selectedSecondaryGorgon = null"
-            >
-              <Neume
-                class="neume"
-                :neume="
-                  QuantitativeNeume.OligonPlusElaphronPlusApostrophosPlusKentemata
-                "
-                :font-family="pageSetup.neumeDefaultFontFamily"
-                :tooltip="tooltip(neume)"
-              />
-
-              <div
-                v-if="showElaphronApostrophosKentemataMenu"
-                class="menu chrome-menu"
-                :class="{
-                  down: shouldOpenMenuDown(
-                    rowIndex,
-                    secondaryGorgonMenuItems.length,
-                  ),
-                }"
-              >
-                <div
-                  v-for="menuItem in getSecondaryGorgonMenuItems(rowIndex)"
-                  :key="menuItem.gorgon as string"
-                  class="menu-item chrome-menu-item"
-                  @mouseenter="selectedSecondaryGorgon = menuItem"
-                >
-                  <Neume
-                    class="neume"
-                    :neume="
-                      QuantitativeNeume.OligonPlusElaphronPlusApostrophosPlusKentemata
-                    "
-                    :font-family="pageSetup.neumeDefaultFontFamily"
-                    :tooltip="tooltip(neume)"
-                  />
-                  <Neume
-                    v-if="menuItem.gorgon != null"
-                    class="neume"
-                    :neume="menuItem.gorgon"
-                    :font-family="pageSetup.neumeDefaultFontFamily"
-                    :tooltip="tooltip(neume)"
-                  />
-                </div>
-              </div>
-            </div>
-          </template>
-          <template
-            v-else-if="
-              neume === QuantitativeNeume.OligonPlusHamiliPlusKentemata
-            "
-          >
-            <div
-              class="menu-container"
-              @mousedown="openHamiliKentemataMenu"
-              @mouseleave="selectedSecondaryGorgon = null"
-            >
-              <Neume
-                class="neume"
-                :neume="QuantitativeNeume.OligonPlusHamiliPlusKentemata"
-                :font-family="pageSetup.neumeDefaultFontFamily"
-                :tooltip="tooltip(neume)"
-              />
-
-              <div
-                v-if="showHamiliKentemataMenu"
-                class="menu chrome-menu"
-                :class="{
-                  down: shouldOpenMenuDown(
-                    rowIndex,
-                    secondaryGorgonMenuItems.length,
-                  ),
-                }"
-              >
-                <div
-                  v-for="menuItem in getSecondaryGorgonMenuItems(rowIndex)"
-                  :key="menuItem.gorgon as string"
-                  class="menu-item chrome-menu-item"
-                  @mouseenter="selectedSecondaryGorgon = menuItem"
-                >
-                  <Neume
-                    class="neume"
-                    :neume="QuantitativeNeume.OligonPlusHamiliPlusKentemata"
-                    :font-family="pageSetup.neumeDefaultFontFamily"
-                    :tooltip="tooltip(neume)"
-                  />
-                  <Neume
-                    v-if="menuItem.gorgon != null"
-                    class="neume"
-                    :neume="menuItem.gorgon"
-                    :font-family="pageSetup.neumeDefaultFontFamily"
-                    :tooltip="tooltip(neume)"
-                  />
-                </div>
-              </div>
-            </div>
-          </template>
-          <template
-            v-else-if="
-              neume === QuantitativeNeume.OligonPlusRunningElaphronPlusKentemata
-            "
-          >
-            <div
-              class="menu-container"
-              @mousedown="openRunningElaphronKentemataMenu"
-              @mouseleave="selectedSecondaryGorgon = null"
-            >
-              <Neume
-                class="neume"
-                :neume="
-                  QuantitativeNeume.OligonPlusRunningElaphronPlusKentemata
-                "
-                :font-family="pageSetup.neumeDefaultFontFamily"
-                :tooltip="tooltip(neume)"
-              />
-
-              <div
-                v-if="showRunningElaphronKentemataMenu"
-                class="menu chrome-menu"
-                :class="{
-                  down: shouldOpenMenuDown(
-                    rowIndex,
-                    secondaryGorgonMenuItems.length,
-                  ),
-                }"
-              >
-                <div
-                  v-for="menuItem in getSecondaryGorgonMenuItems(rowIndex)"
-                  :key="menuItem.gorgon as string"
-                  class="menu-item chrome-menu-item"
-                  @mouseenter="selectedSecondaryGorgon = menuItem"
-                >
-                  <Neume
-                    class="neume"
-                    :neume="
-                      QuantitativeNeume.OligonPlusRunningElaphronPlusKentemata
-                    "
-                    :font-family="pageSetup.neumeDefaultFontFamily"
-                    :tooltip="tooltip(neume)"
-                  />
-                  <Neume
-                    v-if="menuItem.gorgon != null"
-                    class="neume"
-                    :neume="menuItem.gorgon"
-                    :font-family="pageSetup.neumeDefaultFontFamily"
-                    :tooltip="tooltip(neume)"
-                  />
-                </div>
-              </div>
-            </div>
-          </template>
+          </div>
           <template v-else>
             <Neume
               class="neume"
@@ -477,7 +152,7 @@
 <script setup lang="ts">
 import { useTranslation } from 'i18next-vue';
 import type { PropType } from 'vue';
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 
 import type { AppTooltipValue } from '@/components/AppTooltip.types';
 import Neume from '@/components/NeumeGlyph.vue';
@@ -497,6 +172,7 @@ import {
   NeumeMappingService,
   type SbmuflGlyphName,
 } from '@/services/NeumeMappingService';
+import { isTouchDevice } from '@/utils/isTouchDevice';
 
 interface SecondaryGorgonMenuItem {
   gorgon: GorgonNeume | null;
@@ -597,7 +273,7 @@ const combinationNeumes: QuantitativeNeume[] = [
   QuantitativeNeume.OligonPlusHamili,
 ];
 
-const touch = window.matchMedia('(pointer: coarse)').matches;
+const touch = isTouchDevice();
 const secondaryChoices = new Set<QuantitativeNeume>([
   QuantitativeNeume.OligonPlusIsonPlusKentemata,
   QuantitativeNeume.OligonPlusApostrophosPlusKentemata,
@@ -651,13 +327,7 @@ const emit = defineEmits<{
 const { t } = useTranslation();
 const { observe: observePanelResize } = useResizeObserver();
 
-const showHyporoeKentemataMenu = ref(false);
-const showIsonKentemataMenu = ref(false);
-const showApostrophosKentemataMenu = ref(false);
-const showElaphronKentemataMenu = ref(false);
-const showElaphronApostrophosKentemataMenu = ref(false);
-const showRunningElaphronKentemataMenu = ref(false);
-const showHamiliKentemataMenu = ref(false);
+const secondaryMenu = ref<QuantitativeNeume | null>(null);
 const showVareiaDottedMenu = ref(false);
 const selectedSecondaryGorgon = ref<SecondaryGorgonMenuItem | null>(null);
 const selectedVareiaDotted = ref<QuantitativeNeume | null>(null);
@@ -895,140 +565,43 @@ function getVareiaDottedMenuItems(rowIndex: number) {
     : vareiaDottedMenuItems;
 }
 
-function openHyporoeKentemataMenu() {
-  showHyporoeKentemataMenu.value = true;
-  window.addEventListener('mouseup', onHyporoeMouseUp);
+// Combining marks need the same text run as their base, including inside
+// the touch menu where adjacent children would be separate flex items.
+function variantText(base: QuantitativeNeume, mark: GorgonNeume | null) {
+  return (
+    NeumeMappingService.getMapping(base).text +
+    (mark ? NeumeMappingService.getMapping(mark).text : '')
+  );
 }
 
-function openIsonKentemataMenu() {
-  showIsonKentemataMenu.value = true;
-  window.addEventListener('mouseup', onIsonKentemataMouseUp);
+function openSecondaryMenu(neume: QuantitativeNeume) {
+  selectedSecondaryGorgon.value = secondaryGorgonMenuItems.find(
+    (item) => item.gorgon === null,
+  )!;
+  secondaryMenu.value = neume;
+  window.addEventListener('mouseup', onSecondaryMouseUp);
 }
 
-function openApostrophosKentemataMenu() {
-  showApostrophosKentemataMenu.value = true;
-  window.addEventListener('mouseup', onApostrophosKentemataMouseUp);
-}
-
-function openElaphronKentemataMenu() {
-  showElaphronKentemataMenu.value = true;
-  window.addEventListener('mouseup', onElaphronKentemataMouseUp);
-}
-
-function openElaphronApostrophosKentemataMenu() {
-  showElaphronApostrophosKentemataMenu.value = true;
-  window.addEventListener('mouseup', onElaphronApostrophosKentemataMouseUp);
-}
-
-function openRunningElaphronKentemataMenu() {
-  showRunningElaphronKentemataMenu.value = true;
-  window.addEventListener('mouseup', onRunningElaphronKentemataMouseUp);
-}
-
-function openHamiliKentemataMenu() {
-  showHamiliKentemataMenu.value = true;
-  window.addEventListener('mouseup', onHamiliKentemataMouseUp);
-}
-
-function onHyporoeMouseUp() {
-  if (selectedSecondaryGorgon.value) {
+function onSecondaryMouseUp() {
+  if (secondaryMenu.value && selectedSecondaryGorgon.value) {
     emit(
       'select-quantitative-neume',
-      QuantitativeNeume.OligonPlusHyporoePlusKentemata,
+      secondaryMenu.value,
       selectedSecondaryGorgon.value.gorgon,
     );
   }
-
-  showHyporoeKentemataMenu.value = false;
-
-  window.removeEventListener('mouseup', onHyporoeMouseUp);
+  secondaryMenu.value = null;
+  selectedSecondaryGorgon.value = null;
+  window.removeEventListener('mouseup', onSecondaryMouseUp);
 }
 
-function onIsonKentemataMouseUp() {
-  if (selectedSecondaryGorgon.value) {
-    emit(
-      'select-quantitative-neume',
-      QuantitativeNeume.OligonPlusIsonPlusKentemata,
-      selectedSecondaryGorgon.value.gorgon,
-    );
-  }
-
-  showIsonKentemataMenu.value = false;
-
-  window.removeEventListener('mouseup', onIsonKentemataMouseUp);
-}
-
-function onApostrophosKentemataMouseUp() {
-  if (selectedSecondaryGorgon.value) {
-    emit(
-      'select-quantitative-neume',
-      QuantitativeNeume.OligonPlusApostrophosPlusKentemata,
-      selectedSecondaryGorgon.value.gorgon,
-    );
-  }
-
-  showApostrophosKentemataMenu.value = false;
-
-  window.removeEventListener('mouseup', onApostrophosKentemataMouseUp);
-}
-
-function onElaphronKentemataMouseUp() {
-  if (selectedSecondaryGorgon.value) {
-    emit(
-      'select-quantitative-neume',
-      QuantitativeNeume.OligonPlusElaphronPlusKentemata,
-      selectedSecondaryGorgon.value.gorgon,
-    );
-  }
-
-  showElaphronKentemataMenu.value = false;
-
-  window.removeEventListener('mouseup', onElaphronKentemataMouseUp);
-}
-
-function onElaphronApostrophosKentemataMouseUp() {
-  if (selectedSecondaryGorgon.value) {
-    emit(
-      'select-quantitative-neume',
-      QuantitativeNeume.OligonPlusElaphronPlusApostrophosPlusKentemata,
-      selectedSecondaryGorgon.value.gorgon,
-    );
-  }
-
-  showElaphronApostrophosKentemataMenu.value = false;
-
-  window.removeEventListener('mouseup', onElaphronApostrophosKentemataMouseUp);
-}
-
-function onRunningElaphronKentemataMouseUp() {
-  if (selectedSecondaryGorgon.value) {
-    emit(
-      'select-quantitative-neume',
-      QuantitativeNeume.OligonPlusRunningElaphronPlusKentemata,
-      selectedSecondaryGorgon.value.gorgon,
-    );
-  }
-
-  showRunningElaphronKentemataMenu.value = false;
-
-  window.removeEventListener('mouseup', onRunningElaphronKentemataMouseUp);
-}
-
-function onHamiliKentemataMouseUp() {
-  if (selectedSecondaryGorgon.value) {
-    emit(
-      'select-quantitative-neume',
-      QuantitativeNeume.OligonPlusHamiliPlusKentemata,
-      selectedSecondaryGorgon.value.gorgon,
-    );
-  }
-
-  showHamiliKentemataMenu.value = false;
-
-  window.removeEventListener('mouseup', onHamiliKentemataMouseUp);
-}
+onBeforeUnmount(() => {
+  window.removeEventListener('mouseup', onSecondaryMouseUp);
+  window.removeEventListener('mouseup', onVareiaDottedMouseUp);
+});
 
 function openVareiaDottedMenu() {
+  selectedVareiaDotted.value = QuantitativeNeume.VareiaDotted;
   showVareiaDottedMenu.value = true;
   window.addEventListener('mouseup', onVareiaDottedMouseUp);
 }
@@ -1140,6 +713,15 @@ function tooltip(neume: QuantitativeNeume): AppTooltipValue {
   top: 0;
 }
 
+.variant {
+  display: block;
+  width: 100%;
+  font-size: 1.6rem;
+  line-height: 1.25;
+  white-space: nowrap;
+  text-align: center;
+}
+
 .menu-item {
   height: var(--neume-height);
   min-width: 100%;
@@ -1147,13 +729,11 @@ function tooltip(neume: QuantitativeNeume): AppTooltipValue {
   padding: 3px 0;
   white-space: nowrap;
 }
-@media (pointer: coarse) {
-  .neume-selector-panel {
-    --neume-height: 3rem;
-  }
-  .neume-cell > :deep(.neume) {
-    width: 100%;
-    height: 100%;
-  }
+.neume-selector-panel.touch {
+  --neume-height: 3rem;
+}
+.touch .neume-cell > :deep(.neume) {
+  width: 100%;
+  height: 100%;
 }
 </style>

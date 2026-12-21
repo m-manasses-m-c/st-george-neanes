@@ -8,6 +8,7 @@ import {
   PhCopy,
   PhDotsThreeVertical,
   PhFile,
+  PhFileAudio,
   PhFilePdf,
   PhFilePlus,
   PhFloppyDisk,
@@ -57,6 +58,7 @@ const emit = defineEmits<{
   (event: 'select-document', id: string): void;
   (event: 'import-pdf'): void;
   (event: 'export-pdf'): void;
+  (event: 'export-mp3'): void;
 }>();
 
 const libraryHome = useLibraryHome();
@@ -126,6 +128,10 @@ const itemClass = 'min-h-11 gap-3 text-sm';
         <DropdownMenuItem :class="itemClass" @select="emit('import-pdf')">
           <PhFilePdf />
           {{ $t(($) => $.dialog.importPdf.title, { ns: 'dialog' }) }}
+        </DropdownMenuItem>
+        <DropdownMenuItem :class="itemClass" @select="emit('export-mp3')">
+          <PhFileAudio />
+          {{ $t(($) => $.toolbar.mp3.export, { ns: 'toolbar' }) }}
         </DropdownMenuItem>
         <DropdownMenuItem :class="itemClass" @select="emit('export-pdf')">
           <PhPrinter />

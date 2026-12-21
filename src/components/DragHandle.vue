@@ -1,15 +1,21 @@
 <template>
-  <span class="handle" :style="handleStyle" @mousedown="handleMouseDown" />
+  <span
+    class="handle"
+    :style="handleStyle"
+    @pointerdown="handlePointerDown"
+    @pointermove="handlePointerMove"
+  />
 </template>
 
 <script setup lang="ts">
 import type { PropType, StyleValue } from 'vue';
-import { computed, onBeforeUnmount, ref } from 'vue';
+import { computed, ref } from 'vue';
 
 import type { NoteElement, ScoreElementOffset } from '@/models/Element';
 import type { Neume } from '@/models/Neumes';
 import { VocalExpressionNeume } from '@/models/Neumes';
 import { fontService } from '@/services/FontService';
+import { getMarkAdjustments } from '@/services/MarkPlacement';
 import { NeumeMappingService } from '@/services/NeumeMappingService';
 import { withZoom } from '@/utils/withZoom';
 
@@ -71,22 +77,21 @@ const handleStyle = computed(() => {
   } as StyleValue;
 });
 
-onBeforeUnmount(() => {
-  document.removeEventListener('mouseup', handleMouseUp);
-  document.removeEventListener('mousemove', handleMouseMove);
-});
-
-function handleMouseDown(e: MouseEvent) {
+function handlePointerDown(e: PointerEvent) {
+  if (!e.isPrimary || e.button !== 0) {
+    return;
+  }
+  (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
   e.preventDefault();
 
   startX.value = e.clientX - (props.x ?? 0) * props.fontSize * props.zoom;
   startY.value = e.clientY - (props.y ?? 0) * props.fontSize * props.zoom;
-
-  document.addEventListener('mouseup', handleMouseUp);
-  document.addEventListener('mousemove', handleMouseMove);
 }
 
-function handleMouseMove(e: MouseEvent) {
+function handlePointerMove(e: PointerEvent) {
+  if (!(e.currentTarget as HTMLElement).hasPointerCapture(e.pointerId)) {
+    return;
+  }
   e.preventDefault();
 
   const x = (e.clientX - startX.value) / props.fontSize / props.zoom;
@@ -95,16 +100,22 @@ function handleMouseMove(e: MouseEvent) {
   emit('update', { x, y });
 }
 
-function handleMouseUp() {
-  document.removeEventListener('mouseup', handleMouseUp);
-  document.removeEventListener('mousemove', handleMouseMove);
-}
-
 function getOffset(neume: Neume) {
   const mark = getMapping(neume).glyphName;
   const base = getMapping(props.note.quantitativeNeume).glyphName;
 
-  const offset = fontService.getMarkAnchorOffset(props.fontFamily, base, mark);
+  const adjustment = getMarkAdjustments(props.note, props.fontFamily).get(
+    neume,
+  );
+  const offset = adjustment?.detached
+    ? {
+        x: adjustment.x,
+        y: fontService.getMetrics(props.fontFamily).winAscent + adjustment.y,
+      }
+    : fontService.getMarkAnchorOffset(props.fontFamily, base, mark);
+  if (adjustment && !adjustment.detached) {
+    offset.y += adjustment.y;
+  }
 
   // Shift offset for vareia
   if (props.note.vareia) {
@@ -136,6 +147,7 @@ function getMapping(neume: Neume) {
 
 <style scoped>
 .handle {
+  touch-action: none;
   position: relative;
   z-index: 40;
   background-color: var(--accent);

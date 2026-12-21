@@ -41,6 +41,7 @@
     "i18next-pseudo": "^2.2.1",
     "image-size": "^2.1.0",
     "jszip": "^3.10.2",
+    "lamejs": "1.2.1",
     "mime-types": "^3.0.2",
     "pdfjs-dist": "^6.5.438",
     "throttle-debounce": "^5.0.2",

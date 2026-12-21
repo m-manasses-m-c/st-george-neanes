@@ -238,6 +238,7 @@ export class NoteElement extends FootnoteAnchorElement {
   public vareiaOffsetY: number | null = null;
   public vocalExpressionNeumeOffsetX: number | null = null;
   public vocalExpressionNeumeOffsetY: number | null = null;
+  public computedDoubleApostrophosDistance: number | null = null;
 
   // Re-render helpers
   public fthoraPrevious: Fthora | null = null;

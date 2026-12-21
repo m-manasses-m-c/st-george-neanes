@@ -15,7 +15,6 @@ import type {
   ImageBoxElement,
   MartyriaElement,
   ModeKeyElement,
-  NoteElement,
   RichTextBoxElement,
   RichTextFootnoteMarker,
   ScoreElement,
@@ -32,6 +31,7 @@ import {
   isRightAlignedMartyria,
   isTieNeume,
   LineBreakType,
+  NoteElement,
 } from '@/models/Element';
 import type { Footer } from '@/models/Footer';
 import type { Header } from '@/models/Header';
@@ -104,6 +104,7 @@ import {
   elementFootnoteIds,
   orderedFootnotes,
 } from '@/services/FootnoteService';
+import { getMarkAdjustments, martyriaOverlays } from '@/services/MarkPlacement';
 import {
   NeumeMappingService,
   type SbmuflGlyphName,
@@ -380,6 +381,7 @@ interface NoteGlyphBox {
 }
 
 interface NoteCollisionGlyph {
+  detached?: boolean;
   glyphName: SbmuflGlyphName;
   kind: 'base' | 'mark' | 'inline';
   x: number;
@@ -1095,6 +1097,21 @@ export class LayoutService {
               element.x -= reservedWidth;
             }
           }
+        }
+      }
+
+      // Connecting marks span a pair of notes. Keep their horizontal spacing
+      // and check the descending stroke only after line justification.
+      if (element instanceof NoteElement) {
+        element.computedDoubleApostrophosDistance = null;
+        const previous = currentLine.elements.at(-1);
+        if (
+          element.quantitativeNeume === QuantitativeNeume.DoubleApostrophos &&
+          previous instanceof NoteElement &&
+          isTieNeume(previous.vocalExpressionNeume)
+        ) {
+          previous.computedDoubleApostrophosDistance =
+            Math.abs(element.x - previous.x) / pageSetup.neumeDefaultFontSize;
         }
       }
 
@@ -4505,11 +4522,9 @@ export class LayoutService {
       let y = glyph.y;
 
       if (glyph.kind === 'mark') {
-        const anchorOffset = fontService.getMarkOffset(
-          fontFamily,
-          baseGlyphName,
-          glyphName,
-        );
+        const anchorOffset = glyph.detached
+          ? { x: 0, y: 0 }
+          : fontService.getMarkOffset(fontFamily, baseGlyphName, glyphName);
 
         x += anchorOffset.x * fontSize + this.emToPx(glyph.offsetX, fontSize);
         y += anchorOffset.y * fontSize + this.emToPx(glyph.offsetY, fontSize);
@@ -4559,14 +4574,20 @@ export class LayoutService {
       y: 0,
     });
 
+    const adjustments = getMarkAdjustments(
+      noteElement,
+      pageSetup.neumeDefaultFontFamily,
+    );
     for (const mark of this.getNoteCollisionMarks(noteElement)) {
+      const adjustment = adjustments.get(mark.neume);
       glyphs.push({
         glyphName: NeumeMappingService.getMapping(mark.neume).glyphName,
         kind: 'mark',
         x: bodyLeft,
         y: 0,
-        offsetX: mark.offsetX,
-        offsetY: mark.offsetY,
+        detached: adjustment?.detached,
+        offsetX: (mark.offsetX ?? 0) + (adjustment?.x ?? 0),
+        offsetY: (mark.offsetY ?? 0) + (adjustment?.y ?? 0),
       });
     }
 
@@ -4824,17 +4845,15 @@ export class LayoutService {
       });
     }
 
-    for (const neume of this.getMartyriaBodyOverlayNeumes(
+    for (const [neume, offset] of martyriaOverlays(
       martyriaElement,
-    ).filter(
-      (neume) =>
-        neume !== martyriaElement.rootSign && neume !== martyriaElement.fthora,
+      fontFamily,
     )) {
       glyphs.push({
         glyphName: NeumeMappingService.getMapping(neume).glyphName,
         kind: 'inline',
-        x,
-        y: 0,
+        x: bodyStartX + offset.x * fontSize,
+        y: offset.y * fontSize,
       });
     }
 

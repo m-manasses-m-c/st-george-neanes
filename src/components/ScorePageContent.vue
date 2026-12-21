@@ -483,7 +483,9 @@
         <TextBox
           :ref="setTemplateRef(`element-${getElementKey(element)}`)"
           :element="element as TextBoxElement"
-          :edit-mode="!printMode"
+          :edit-mode="
+            !printMode && !(score.isRuleset && isRuleSeparator(element))
+          "
           :metadata="
             score.staff.elements.includes(element) ? metadata : undefined
           "
@@ -724,6 +726,7 @@ import {
   resolveParagraphStyle,
 } from '@/models/ParagraphStyle';
 import type { Score } from '@/models/Score';
+import { isRuleSeparator } from '@/services/audio/Ruleset';
 import {
   FOOTNOTE_OVERFLOW_NOTICE_HEIGHT,
   footnoteBodyMarkerText,

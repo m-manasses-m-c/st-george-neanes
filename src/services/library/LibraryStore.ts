@@ -104,6 +104,7 @@ export async function createDocument(
   name: string,
   folderId: string | null,
   data: string,
+  isRuleset = false,
 ) {
   const contents = await listLibrary();
   const now = Date.now();
@@ -117,6 +118,7 @@ export async function createDocument(
     createdAt: now,
     updatedAt: now,
     size: data.length,
+    isRuleset,
   };
   const db = await open();
   const transaction = db.transaction([DOCUMENTS, CONTENTS], 'readwrite');
@@ -238,6 +240,7 @@ export async function duplicateDocument(id: string) {
     document.name,
     document.folderId,
     await readDocument(id),
+    document.isRuleset,
   );
 }
 

@@ -10,6 +10,7 @@ export interface LibraryFolder {
 }
 
 export interface LibraryDocument {
+  isRuleset?: boolean;
   id: string;
   name: string;
   folderId: string | null;

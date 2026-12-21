@@ -177,7 +177,24 @@
     "hidePane": "Hide Pane",
     "showPane": "Show Pane"
   },
+  "mp3": {
+    "export": "Export full score as MP3",
+    "rendering": "Creating MP3…",
+    "empty": "There are no notes to export.",
+    "failed": "MP3 export failed."
+  },
   "interpretation": {
+    "copyActive": "Copy active rules to a new file",
+    "newFile": "New ruleset",
+    "file": "Interpretation ruleset",
+    "off": "Off",
+    "embedded": "Rules saved in this score",
+    "missing": "Ruleset unavailable. Playback uses the written notes.",
+    "editFile": "Edit ruleset",
+    "nextRule": "Next rule",
+    "hint": "Choose written neumes, tap =, then choose the neumes to sing. Tap Next rule to start a new line.",
+    "summary": "Active rules: {{number}}",
+    "invalid": "Skipped lines: {{lines}}. Each line needs neumes on both sides of a single =.",
     "description": "Make written neume combinations sound like others during playback. The score itself does not change.",
     "addRule": "Add rule",
     "import": "Import",

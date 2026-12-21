@@ -21,7 +21,7 @@
       <Neume :neume="neume.note" />
       <Neume :neume="neume.rootSign" />
       <Neume v-if="hasFthora" :neume="neume.fthora!" :style="fthoraStyle" />
-      <Neume v-if="hasTempo" :neume="neume.tempo!" :style="tempoStyle" />
+      <Neume v-if="hasTempo" :neume="neume.tempo!" :style="tempoAboveStyle" />
       <Neume
         v-if="hasMeasureBarLeft && isMeasureBarAbove"
         :neume="neume.measureBarLeft!"
@@ -59,6 +59,7 @@ import { computed } from 'vue';
 import Neume from '@/components/NeumeGlyph.vue';
 import type { MartyriaElement } from '@/models/Element';
 import type { PageSetup } from '@/models/PageSetup';
+import { martyriaOverlays } from '@/services/MarkPlacement';
 import { withZoom } from '@/utils/withZoom';
 
 const props = defineProps({
@@ -125,6 +126,14 @@ const tempoStyle = computed(() => {
     color: props.pageSetup.tempoDefaultColor,
     webkitTextStrokeWidth: withZoom(props.pageSetup.tempoDefaultStrokeWidth),
   } as CSSProperties;
+});
+
+const tempoAboveStyle = computed(() => {
+  const shift = martyriaOverlays(
+    props.neume,
+    props.pageSetup.neumeDefaultFontFamily,
+  ).get(props.neume.tempo!)?.shift;
+  return { ...tempoStyle.value, top: shift ? shift + 'em' : undefined };
 });
 
 const tempoLeftStyle = computed(() => {

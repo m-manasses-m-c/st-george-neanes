@@ -10,6 +10,7 @@ import { VitePWA } from 'vite-plugin-pwa';
 import VueDevTools from 'vite-plugin-vue-devtools';
 
 import pkg from './package.json' with { type: 'json' };
+import { lamejsPlugin } from './scripts/lamejs.mjs';
 
 // lib-font probes for Node's fs and zlib at module load, behind runtime
 // guards that never fire in the renderer: the fetch shim only activates when
@@ -64,6 +65,7 @@ export default defineConfig(({ command, mode }) => {
       APP_VERSION: JSON.stringify(pkg.version),
     },
     plugins: [
+      lamejsPlugin(),
       libFontNodeBuiltinStub(),
       !isElectron
         ? VitePWA({

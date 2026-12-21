@@ -14,6 +14,27 @@ export interface InterpretationSign {
   gorgonNeume: GorgonNeume | null;
   /** Gorgon on the second part of a combined neume, such as kentimata. */
   secondaryGorgonNeume?: GorgonNeume | null;
+  // Score-authored rules can also distinguish expressive signs. Unspecified
+  // pitch alterations and drone changes are inherited from the source.
+  marks?: Partial<
+    Pick<
+      NoteElement,
+      | 'vocalExpressionNeume'
+      | 'vareia'
+      | 'koronis'
+      | 'stavros'
+      | 'accidental'
+      | 'secondaryAccidental'
+      | 'tertiaryAccidental'
+      | 'fthora'
+      | 'secondaryFthora'
+      | 'tertiaryFthora'
+      | 'chromaticFthoraNote'
+      | 'secondaryChromaticFthoraNote'
+      | 'tertiaryChromaticFthoraNote'
+      | 'ison'
+    >
+  >;
 }
 
 /**
@@ -70,6 +91,10 @@ const kind = (neume: string | null) =>
 const matches = (note: ScoreElement, sign: InterpretationSign) =>
   note instanceof NoteElement &&
   note.quantitativeNeume === sign.quantitativeNeume &&
+  (!sign.marks ||
+    Object.entries(sign.marks).every(
+      ([key, value]) => note[key as keyof NoteElement] === value,
+    )) &&
   kind(note.timeNeume) === kind(sign.timeNeume) &&
   kind(note.gorgonNeume) === kind(sign.gorgonNeume) &&
   kind(note.secondaryGorgonNeume) === kind(sign.secondaryGorgonNeume ?? null);
@@ -118,11 +143,18 @@ export function applyInterpretation(
         note.ison = null;
         note.fthora = null;
         note.accidental = null;
+        note.secondaryFthora = null;
+        note.tertiaryFthora = null;
+        note.secondaryAccidental = null;
+        note.tertiaryAccidental = null;
       }
       note.quantitativeNeume = sign.quantitativeNeume;
       note.timeNeume = sign.timeNeume;
       note.gorgonNeume = sign.gorgonNeume;
       note.secondaryGorgonNeume = sign.secondaryGorgonNeume ?? null;
+      if (sign.marks) {
+        Object.assign(note, sign.marks);
+      }
       note.index = source.index;
       return note;
     });

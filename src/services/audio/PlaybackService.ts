@@ -45,7 +45,10 @@ const isRhythmEvent = (event: PlaybackSequenceEvent) =>
  * Transport times of a steady beat under each run of rhythm-only events,
  * starting with the run's first sign.
  */
-export function getBeatTimes(events: readonly PlaybackSequenceEvent[]) {
+export function getBeatTimes(
+  events: readonly PlaybackSequenceEvent[],
+  clock: 'absoluteTime' | 'transportTime' = 'transportTime',
+) {
   const times: number[] = [];
   let i = 0;
   while (i < events.length) {
@@ -58,9 +61,9 @@ export function getBeatTimes(events: readonly PlaybackSequenceEvent[]) {
       i++;
     }
     const last = events[i];
-    const end = last.transportTime + last.duration - 1e-6;
+    const end = last[clock] + last.duration - 1e-6;
     const beat = 60 / first.bpm;
-    for (let time = first.transportTime; time < end; time += beat) {
+    for (let time = first[clock]; time < end; time += beat) {
       times.push(time);
     }
     i++;

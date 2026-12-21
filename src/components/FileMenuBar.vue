@@ -80,6 +80,10 @@
               {{ $t(($) => $.menu.file.exportAs, { ns: 'menu' }) }}
             </MenubarSubTrigger>
             <MenubarSubContent class="chrome-menubar-content">
+              <MenubarItem @select="$emit('export-mp3')">
+                <PhFileAudio />
+                {{ $t(($) => $.toolbar.mp3.export, { ns: 'toolbar' }) }}
+              </MenubarItem>
               <MenubarItem @select="onClickExportAsPdf">
                 <PhFilePdf />
                 {{ $t(($) => $.menu.file.exportAsPdf, { ns: 'menu' }) }}
@@ -458,6 +462,7 @@ import {
   PhClockCounterClockwise,
   PhCopy,
   PhExport,
+  PhFileAudio,
   PhFileCode,
   PhFileHtml,
   PhFileImage,
@@ -548,7 +553,7 @@ const props = defineProps<{
 const fileSelector = useTemplateRef<HTMLInputElement>('file');
 const imageFileSelector = useTemplateRef<HTMLInputElement>('imagefile');
 const ocrFileSelector = useTemplateRef<HTMLInputElement>('ocrfile');
-defineEmits(['import-pdf']);
+defineEmits(['import-pdf', 'export-mp3']);
 const recentFilesService = new BrowserRecentFilesService();
 const { t } = useTranslation();
 

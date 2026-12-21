@@ -16,6 +16,12 @@
       :neume="VocalExpressionNeume.Vareia"
       :style="vareiaStyle"
     />
+    <Neume
+      v-if="timeAdjustment?.detached"
+      :neume="note.timeNeume!"
+      :style="timeStyle"
+      class="detached-mark"
+    />
     <Neume :neume="note.quantitativeNeume" :style="neumeStyle" />
     <Neume
       v-if="note.stavros"
@@ -27,7 +33,11 @@
       :neume="note.vocalExpressionNeume!"
       :style="vocalExpressionStyle"
     />
-    <Neume v-if="hasTimeNeume" :neume="note.timeNeume!" :style="timeStyle" />
+    <Neume
+      v-if="hasTimeNeume && !timeAdjustment?.detached"
+      :neume="note.timeNeume!"
+      :style="timeStyle"
+    />
     <Neume
       v-if="note.koronis"
       :neume="TimeNeume.Koronis"
@@ -112,6 +122,7 @@ import {
   VocalExpressionNeume,
 } from '@/models/Neumes';
 import type { PageSetup } from '@/models/PageSetup';
+import { getMarkAdjustments } from '@/services/MarkPlacement';
 import { withZoom } from '@/utils/withZoom';
 
 const props = defineProps({
@@ -213,7 +224,8 @@ const gorgonStyle = computed(() => {
     webkitTextStrokeWidth: withZoom(props.pageSetup.gorgonDefaultStrokeWidth),
     ...offsetStyle(
       props.note.gorgonNeumeOffsetX,
-      props.note.gorgonNeumeOffsetY,
+      (props.note.gorgonNeumeOffsetY ?? 0) +
+        (adjustments.value.get(props.note.gorgonNeume!)?.y ?? 0),
     ),
   } as StyleValue;
 });
@@ -224,7 +236,8 @@ const secondaryGorgonStyle = computed(() => {
     webkitTextStrokeWidth: withZoom(props.pageSetup.gorgonDefaultStrokeWidth),
     ...offsetStyle(
       props.note.secondaryGorgonNeumeOffsetX,
-      props.note.secondaryGorgonNeumeOffsetY,
+      (props.note.secondaryGorgonNeumeOffsetY ?? 0) +
+        (adjustments.value.get(props.note.secondaryGorgonNeume!)?.y ?? 0),
     ),
   } as StyleValue;
 });
@@ -391,10 +404,19 @@ const isonStyle = computed(() => {
   } as StyleValue;
 });
 
+const adjustments = computed(() =>
+  getMarkAdjustments(props.note, props.pageSetup.neumeDefaultFontFamily),
+);
+const timeAdjustment = computed(() =>
+  props.note.timeNeume
+    ? adjustments.value.get(props.note.timeNeume)
+    : undefined,
+);
+
 const timeStyle = computed(() => {
   return offsetStyle(
-    props.note.timeNeumeOffsetX,
-    props.note.timeNeumeOffsetY,
+    (props.note.timeNeumeOffsetX ?? 0) + (timeAdjustment.value?.x ?? 0),
+    (props.note.timeNeumeOffsetY ?? 0) + (timeAdjustment.value?.y ?? 0),
   ) as StyleValue;
 });
 
@@ -418,7 +440,11 @@ const koronisStyle = computed(() => {
   return {
     color: props.pageSetup.koronisDefaultColor,
     webkitTextStrokeWidth: withZoom(props.pageSetup.koronisDefaultStrokeWidth),
-    ...offsetStyle(props.note.koronisOffsetX, props.note.koronisOffsetY),
+    ...offsetStyle(
+      props.note.koronisOffsetX,
+      (props.note.koronisOffsetY ?? 0) +
+        (adjustments.value.get(TimeNeume.Koronis)?.y ?? 0),
+    ),
   } as StyleValue;
 });
 
@@ -450,7 +476,8 @@ const vareiaStyle = computed(() => {
 const vocalExpressionStyle = computed(() => {
   const style = offsetStyle(
     props.note.vocalExpressionNeumeOffsetX,
-    props.note.vocalExpressionNeumeOffsetY,
+    (props.note.vocalExpressionNeumeOffsetY ?? 0) +
+      (adjustments.value.get(props.note.vocalExpressionNeume!)?.y ?? 0),
   ) as Partial<CSSStyleDeclaration>;
 
   if (
@@ -484,6 +511,12 @@ const tieStyle = computed(() => {
   cursor: default;
   position: relative;
   user-select: none;
+}
+
+.detached-mark {
+  display: inline-block;
+  width: 0;
+  white-space: nowrap;
 }
 
 .measure-bar {

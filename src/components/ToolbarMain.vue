@@ -52,6 +52,16 @@
             ><PhExport
           /></ToolbarButton>
         </AppTooltip>
+        <AppTooltip
+          :tooltip="$t(($) => $.toolbar.mp3.export, { ns: 'toolbar' })"
+        >
+          <ToolbarButton
+            class="chrome-button toolbar-icon"
+            :aria-label="$t(($) => $.toolbar.mp3.export, { ns: 'toolbar' })"
+            @click="$emit('export-mp3')"
+            ><PhFileAudio
+          /></ToolbarButton>
+        </AppTooltip>
       </Toolbar>
       <Toolbar class="row chrome-toolbar-row" loop>
         <div class="toolbar-leading-group">
@@ -705,6 +715,7 @@ import {
   PhCopy,
   PhExport,
   PhFile,
+  PhFileAudio,
   PhFilePdf,
   PhFilePlus,
   PhFloppyDisk,
@@ -897,6 +908,7 @@ const emit = defineEmits([
   'stop-audio',
   'import-pdf',
   'export-pdf',
+  'export-mp3',
   'toggle-neumes',
   'toggle-lyrics',
   'print-score',

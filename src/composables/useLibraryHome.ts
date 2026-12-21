@@ -39,5 +39,6 @@ export interface LibraryOpenArgs {
 }
 
 export interface LibraryNewArgs {
+  rulesetName?: string;
   folderId: string | null;
 }

@@ -928,6 +928,11 @@ export class SaveService {
     if (s.frequencyVou != null) {
       score.frequencyVou = s.frequencyVou;
     }
+    if (s.isRuleset) {
+      score.isRuleset = true;
+    } else if (s.interpretationFileId !== undefined) {
+      score.interpretationFileId = s.interpretationFileId;
+    }
     if (s.interpretationRules.length) {
       score.interpretationRules = s.interpretationRules.map(
         ({ name, enabled, written, soundsLike }) => ({
@@ -1689,6 +1694,14 @@ export class SaveService {
     score.staff = new Staff();
     score.staff.elements = [];
     score.frequencyVou = readFrequencyVou(s);
+    score.isRuleset = s.isRuleset === true;
+    if (
+      !score.isRuleset &&
+      (s.interpretationFileId === null ||
+        typeof s.interpretationFileId === 'string')
+    ) {
+      score.interpretationFileId = s.interpretationFileId;
+    }
     score.interpretationRules = (s.interpretationRules ?? []).map((rule) => ({
       ...createInterpretationRule(
         rule.name,

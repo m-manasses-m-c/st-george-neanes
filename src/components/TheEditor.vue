@@ -68,6 +68,7 @@ import type { InspectorContext } from '@/components/properties/InspectorContext'
 import PropertiesPane from '@/components/properties/PropertiesPane.vue';
 import RecoveryDialog from '@/components/RecoveryDialog.vue';
 import RichTextToolbar from '@/components/RichTextToolbar.vue';
+import RulesetPane from '@/components/RulesetPane.vue';
 import type { ScorePageHandlers } from '@/components/ScorePageContent.types';
 import ScorePageContent from '@/components/ScorePageContent.vue';
 import SearchText from '@/components/SearchText.vue';
@@ -82,6 +83,7 @@ import ToolbarModeKey from '@/components/ToolbarModeKey.vue';
 import ToolbarNeume from '@/components/ToolbarNeume.vue';
 import ToolbarTextBox from '@/components/ToolbarTextBox.vue';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { ButtonGroup, ButtonGroupText } from '@/components/ui/button-group';
 import {
   ContextMenu,
@@ -112,6 +114,7 @@ import {
   useActiveEditorForOwner,
 } from '@/composables/useRichTextEditorRegistry';
 import { useRichTextFootnotes } from '@/composables/useRichTextFootnotes';
+import { useRuleset } from '@/composables/useRuleset';
 import { useScoreRendering } from '@/composables/useScoreRendering';
 import { useStaffEditingContext } from '@/composables/useStaffEditingContext';
 import { useStaffLyrics } from '@/composables/useStaffLyrics';
@@ -244,6 +247,11 @@ import type {
 import { createPlaybackOptions } from '@/services/audio/PlaybackService';
 import { getPracticeUnits, type PracticeUnit } from '@/services/audio/Practice';
 import {
+  activeRuleElements,
+  isRuleSeparator,
+  ruleSeparator,
+} from '@/services/audio/Ruleset';
+import {
   type DocumentSaveResult,
   saveDocument,
 } from '@/services/documentPersistence';
@@ -277,6 +285,8 @@ import {
 } from '@/services/LayoutService';
 import {
   createDocument as createLibraryDocument,
+  getDocument as getLibraryDocument,
+  readDocument as readLibraryDocument,
   writeDocument as writeLibraryDocument,
 } from '@/services/library/LibraryStore';
 import { createParagraphStyleUpdateCommands } from '@/services/paragraphStyles';
@@ -303,6 +313,7 @@ import {
   rewriteClipboardTextBoxFormatParagraphStyleId,
 } from '@/utils/clipboardParagraphStyles';
 import { GORTHMIKON, PELASTIKON, TATWEEL } from '@/utils/constants';
+import { downloadFile } from '@/utils/downloadFile';
 import {
   isDropCapElement,
   isImageBoxElement,
@@ -2110,6 +2121,11 @@ async function initialize() {
 const { resolvedDefaultLyricsStyle, getResolvedMarginsForPage } =
   useScoreRendering(score, zoom);
 
+// On touch screens the lyrics pane handles text entry. A tap under a note
+// selects that note without opening the system keyboard.
+const selectThroughLyrics = computed(
+  () => score.value.isRuleset || isTouchDevice(),
+);
 const pageInteraction = computed(() => ({
   isSelected,
   isAudioSelected,
@@ -2119,7 +2135,8 @@ const pageInteraction = computed(() => ({
   selectedAlternateLineElement:
     selectedWorkspace.value.selectedAlternateLineElement,
   isLyricsLocked: (element: ScoreElement) =>
-    staffForElement(element)?.lyrics.locked ?? true,
+    (selectThroughLyrics.value && element instanceof NoteElement) ||
+    (staffForElement(element)?.lyrics.locked ?? true),
 }));
 const pickingRangeEnd = ref(false);
 watch(selectedElement, () => {
@@ -3719,6 +3736,10 @@ async function focusSelectedNoteLyrics(note: NoteElement) {
 }
 
 function focusClickedLyric(element: NoteElement) {
+  if (selectThroughLyrics.value) {
+    pageHandlers.selectElement(element);
+    return;
+  }
   activateContent(element);
   getLyricsComponentForElement(element)?.focus(false);
 }
@@ -7264,6 +7285,112 @@ function updateTextBoxHeight(element: TextBoxElement, height: number) {
   saveDebounced();
 }
 
+const {
+  compiled: compiledRuleset,
+  missing: missingRuleset,
+  playbackRules,
+  loading: rulesetLoading,
+  invalidate: invalidateRuleset,
+} = useRuleset(
+  () => score.value,
+  (id) =>
+    (workspaces.value.find((w) => w.libraryId === id) as Workspace | undefined)
+      ?.score,
+);
+
+function selectRuleset(interpretationFileId: string | null | undefined) {
+  if (audioService.state !== AudioState.Stopped) {
+    stopAudio();
+  }
+  commandService.value.execute(
+    scoreCommandFactory.create('update-properties', {
+      target: score.value,
+      newValues: { interpretationFileId },
+    }),
+  );
+  save();
+}
+
+async function editRuleset(id: string) {
+  try {
+    const file = await getLibraryDocument(id);
+    if (!file?.isRuleset) {
+      throw new Error(
+        t(($) => $.toolbar.interpretation.missing, { ns: 'toolbar' }),
+      );
+    }
+    onLibraryOpen({ id, name: file.name, data: await readLibraryDocument(id) });
+    phoneTab.value = 'score';
+  } catch (error) {
+    showOpenFailedToast(error);
+  }
+}
+
+function createLinkedRuleset(copyActive: boolean) {
+  void onLibraryNew(
+    {
+      folderId: null,
+      rulesetName: t(($) => $.toolbar.interpretation.file, { ns: 'toolbar' }),
+    },
+    selectedWorkspace.value,
+    copyActive,
+  );
+}
+
+const ruleAction = computed(() => {
+  if (
+    !score.value.isRuleset ||
+    !isMainStaff.value ||
+    selectedElementIndex.value < 0 ||
+    !(selectedElement.value instanceof NoteElement)
+  ) {
+    return null;
+  }
+  const elements = activeElements.value;
+  const index = selectedElementIndex.value;
+  for (
+    let i = index - 1;
+    i >= 0 && !elements[i].lineBreak && !elements[i].pageBreak;
+    i--
+  ) {
+    if (isRuleSeparator(elements[i])) {
+      return 'next';
+    }
+  }
+  for (
+    let i = index;
+    i < elements.length && !elements[i].lineBreak && !elements[i].pageBreak;
+    i++
+  ) {
+    if (isRuleSeparator(elements[i])) {
+      return null;
+    }
+  }
+  return 'equals';
+});
+
+function insertRuleSeparator() {
+  if (!isMainStaff.value || !(selectedElement.value instanceof NoteElement)) {
+    return;
+  }
+  const index = selectedElementIndex.value + 1;
+  addScoreElement(ruleSeparator(), index);
+  phoneEditTab.value = 'neumes';
+  selectedElement.value = activeElements.value[index + 1];
+  save();
+}
+
+function endRule() {
+  if (!isMainStaff.value || !(selectedElement.value instanceof NoteElement)) {
+    return;
+  }
+  if (!selectedElement.value.lineBreak && !selectedElement.value.pageBreak) {
+    toggleLineBreak(null);
+  }
+  selectedElement.value = activeElements.value[selectedElementIndex.value + 1];
+  phoneEditTab.value = 'neumes';
+}
+
 function updateInterpretationRules(rules: InterpretationRule[]) {
   score.value.interpretationRules = rules;
   selectedWorkspace.value.hasUnsavedChanges = true;
@@ -8365,12 +8492,80 @@ function playSelection() {
   }
 }
 
+async function preparePlayback() {
+  const loading = rulesetLoading();
+  if (loading) {
+    const workspace = selectedWorkspace.value;
+    await loading;
+    if (workspace !== selectedWorkspace.value || rulesetLoading() !== loading) {
+      return false;
+    }
+  }
+  if (missingRuleset.value) {
+    toast.warning(
+      t(($) => $.toolbar.interpretation.missing, { ns: 'toolbar' }),
+    );
+  }
+  return true;
+}
+
+let exportingMp3 = false;
+async function onExportMp3() {
+  if (exportingMp3) {
+    return;
+  }
+  exportingMp3 = true;
+  const id = toast.loading(
+    t(($) => $.toolbar.mp3.rendering, { ns: 'toolbar' }),
+  );
+  try {
+    if (!(await preparePlayback())) {
+      return;
+    }
+    const options = effectiveAudioOptions.value;
+    // Always include every unit, independent of cursor, selection and loop.
+    const events = playbackService.computePlaybackSequence(
+      score.value.staff.elements,
+      options,
+      score.value.pageSetup.chrysanthineAccidentals,
+      undefined,
+      playbackRules(),
+    );
+    if (!events.some((event) => event.type !== 'rest')) {
+      toast.warning(t(($) => $.toolbar.mp3.empty, { ns: 'toolbar' }));
+      return;
+    }
+    const name = getFileName(selectedWorkspace.value, false).replace(
+      /\.byzx?$/i,
+      '',
+    );
+    const { exportMp3 } = await import('@/services/audio/Mp3Export');
+    const audio = await exportMp3(events, options);
+    await downloadFile(name + '.mp3', audio);
+  } catch (error) {
+    console.error(error);
+    showErrorToast(
+      t(($) => $.toolbar.mp3.failed, { ns: 'toolbar' }),
+      error,
+      {
+        fallback: t(($) => $.toast.editor.playbackStartFailed, { ns: 'toast' }),
+      },
+    );
+  } finally {
+    exportingMp3 = false;
+    toast.dismiss(id);
+  }
+}
+
 async function playAudio(range?: ScoreElementSelectionRange) {
   try {
     if (range && audioService.state !== AudioState.Stopped) {
       stopAudio();
     }
     if (audioService.state === AudioState.Stopped) {
+      if (!(await preparePlayback())) {
+        return;
+      }
       // Inside a lesson unit, ordinary playback ends with that unit.
       const unit = range ? undefined : currentUnit.value;
       if (unit) {
@@ -8386,7 +8581,7 @@ async function playAudio(range?: ScoreElementSelectionRange) {
         effectiveAudioOptions.value,
         score.value.pageSetup.chrysanthineAccidentals,
         range,
-        score.value.interpretationRules,
+        playbackRules(),
       );
 
       if (playbackEvents.value.length === 0) {
@@ -8732,20 +8927,42 @@ function onLibraryOpen(args: LibraryOpenArgs) {
     workspace.hasUnsavedChanges = repairedFootnoteReferences;
     workspace.score = score;
     addLibraryWorkspace(workspace);
-    selectedElement.value = null;
+    if (score.isRuleset) {
+      phoneTab.value = 'score';
+    }
+    selectedElement.value = score.isRuleset
+      ? score.staff.elements.at(-1)!
+      : null;
   } catch (error) {
     showOpenFailedToast(error);
   }
 }
 
-async function onLibraryNew(args: LibraryNewArgs) {
+async function onLibraryNew(
+  args: LibraryNewArgs,
+  linkTo?: Workspace,
+  copyActive = false,
+) {
   try {
-    const score = createDefaultScore();
+    const score = createDefaultScore(!!args.rulesetName);
+    if (linkTo && copyActive) {
+      score.staff.elements.unshift(
+        ...activeRuleElements(linkTo.score.interpretationRules),
+      );
+    }
     const document = await createLibraryDocument(
-      t(($) => $.toolbar.library.untitledScore, { ns: 'toolbar' }),
+      args.rulesetName ??
+        t(($) => $.toolbar.library.untitledScore, { ns: 'toolbar' }),
       args.folderId,
       JSON.stringify(SaveService.SaveScoreToJson(score)),
+      score.isRuleset,
     );
+    if (linkTo && linkTo === selectedWorkspace.value) {
+      selectRuleset(document.id);
+    }
+    if (score.isRuleset) {
+      phoneTab.value = 'score';
+    }
     const workspace = new Workspace();
     workspace.libraryId = document.id;
     workspace.tempFileName = document.name;
@@ -8768,6 +8985,7 @@ function onLibraryRenamed(args: { id: string; name: string }) {
 }
 
 function onLibraryDeleted(args: { ids: string[] }) {
+  invalidateRuleset(args.ids);
   for (const workspace of workspaces.value) {
     if (workspace.libraryId != null && args.ids.includes(workspace.libraryId)) {
       workspace.libraryId = null;
@@ -8785,6 +9003,7 @@ async function saveWorkspaceToLibrary(workspace: Workspace) {
         : workspace.tempFileName,
       null,
       JSON.stringify(SaveService.SaveScoreToJson(workspace.score)),
+      workspace.score.isRuleset,
     );
     workspace.libraryId = document.id;
     workspace.tempFileName = document.name;
@@ -10278,7 +10497,7 @@ function createDefaultModeKey(pageSetup: PageSetup) {
   return defaultTemplate;
 }
 
-function createDefaultScore() {
+function createDefaultScore(isRuleset = false) {
   const score = new Score();
 
   try {
@@ -10310,6 +10529,10 @@ function createDefaultScore() {
   }
 
   initializeDefaultHeaderFooters(score);
+  if (isRuleset) {
+    score.isRuleset = true;
+    return score;
+  }
 
   const title = new TextBoxElement();
   title.paragraphStyleId = BUILT_IN_PARAGRAPH_STYLE_IDS.Title;
@@ -10925,6 +11148,7 @@ function renderTabLabel(tab: Tab) {
       :zoom="zoom"
       :zoom-fit-mode="zoomFitMode"
       @import-pdf="pdfPicker?.click()"
+      @export-mp3="onExportMp3"
     />
     <PhoneTopBar
       v-if="phoneLayout"
@@ -10935,6 +11159,7 @@ function renderTabLabel(tab: Tab) {
       :can-redo="canRedo"
       @select-document="selectedWorkspaceId = $event"
       @import-pdf="pdfPicker?.click()"
+      @export-mp3="onExportMp3"
       @export-pdf="isBrowser ? onClickPrintScore() : onFileMenuExportAsPdf()"
     />
     <ToolbarMain
@@ -10968,6 +11193,7 @@ function renderTabLabel(tab: Tab) {
       "
       @toggle-lyrics="onPaneVisibilityChange('lyrics', !paneVisibility.lyrics)"
       @import-pdf="pdfPicker?.click()"
+      @export-mp3="onExportMp3"
       @export-pdf="isBrowser ? onClickPrintScore() : onFileMenuExportAsPdf()"
       @stop-audio="stopAudio"
       @new-score="onFileMenuNewScore"
@@ -11005,6 +11231,37 @@ function renderTabLabel(tab: Tab) {
       @find="onFileMenuFind"
       @open-playback-settings="openPlaybackSettingsDialog"
     />
+    <div
+      v-if="score.isRuleset"
+      class="no-print flex shrink-0 items-center gap-2 border-b bg-background px-2 py-1 text-sm"
+    >
+      <Button
+        variant="outline"
+        class="h-10 min-w-11 text-lg"
+        :disabled="ruleAction !== 'equals'"
+        @mousedown.prevent
+        @click="insertRuleSeparator"
+        >=</Button
+      >
+      <Button
+        variant="outline"
+        class="h-10"
+        :disabled="ruleAction !== 'next'"
+        @mousedown.prevent
+        @click="endRule"
+      >
+        {{ t(($) => $.toolbar.interpretation.nextRule, { ns: 'toolbar' }) }}
+      </Button>
+      <span class="min-w-0 truncate text-muted-foreground">{{
+        t(($) => $.toolbar.interpretation.summary, {
+          ns: 'toolbar',
+          number: compiledRuleset?.rules.length ?? 0,
+        })
+      }}</span>
+      <span v-if="!phoneLayout" class="text-muted-foreground">{{
+        t(($) => $.toolbar.interpretation.hint, { ns: 'toolbar' })
+      }}</span>
+    </div>
     <div class="content">
       <PhoneBottomNav
         v-if="phoneLayout"
@@ -11142,14 +11399,46 @@ function renderTabLabel(tab: Tab) {
         </template>
 
         <template #interpretation>
-          <InterpretationPane
-            :rules="score.interpretationRules"
-            :page-setup="score.pageSetup"
-            :selection-signs="interpretationSelectionSigns"
-            :neume-keyboard="neumeKeyboard"
-            @update:rules="updateInterpretationRules"
-            @editing-change="phoneStyleEditing = $event"
-          />
+          <div
+            v-if="score.isRuleset"
+            class="flex size-full flex-col gap-3 overflow-auto p-3 text-sm"
+          >
+            <p>
+              {{ t(($) => $.toolbar.interpretation.hint, { ns: 'toolbar' }) }}
+            </p>
+            <p
+              v-if="compiledRuleset?.invalidLines.length"
+              role="alert"
+              class="text-destructive"
+            >
+              {{
+                t(($) => $.toolbar.interpretation.invalid, {
+                  ns: 'toolbar',
+                  lines: compiledRuleset.invalidLines.join(', '),
+                })
+              }}
+            </p>
+          </div>
+          <RulesetPane
+            v-else
+            :file-id="score.interpretationFileId"
+            :has-embedded="!!score.interpretationRules.length"
+            :missing="missingRuleset"
+            :count="compiledRuleset?.rules.length"
+            :invalid-lines="compiledRuleset?.invalidLines"
+            @select="selectRuleset"
+            @open="editRuleset"
+            @create="createLinkedRuleset"
+          >
+            <InterpretationPane
+              :rules="score.interpretationRules"
+              :page-setup="score.pageSetup"
+              :selection-signs="interpretationSelectionSigns"
+              :neume-keyboard="neumeKeyboard"
+              @update:rules="updateInterpretationRules"
+              @editing-change="phoneStyleEditing = $event"
+            />
+          </RulesetPane>
         </template>
 
         <template #developer>
