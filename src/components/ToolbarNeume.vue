@@ -953,10 +953,8 @@ const accidentalsDisabled = computed(() =>
   restNeumes.includes(props.element.quantitativeNeume),
 );
 
-const klasmaDisabled = computed(
-  () =>
-    restNeumes.includes(props.element.quantitativeNeume) ||
-    kentemataNeumes.includes(props.element.quantitativeNeume),
+const klasmaDisabled = computed(() =>
+  restNeumes.includes(props.element.quantitativeNeume),
 );
 
 const apleDisabled = computed(

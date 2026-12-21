@@ -1305,7 +1305,47 @@ describe('klasma and gorgon', () => {
       ],
       beats: [1, 0.5, 1.5, 0.5, 1.5, 2],
     },
+    {
+      name: 'gorgons on consecutive notes',
+      notes: [
+        note(Q.Ison),
+        note(Q.Apostrophos, { gorgon: true }),
+        note(Q.Apostrophos, { gorgon: true }),
+        note(Q.Apostrophos, { gorgon: true }),
+        note(Q.Ison),
+      ],
+      beats: [0.5, 0.5, 0.5, 0.5, 1],
+    },
+    {
+      name: 'a klasma and gorgon followed by another gorgon',
+      notes: [
+        note(Q.Ison),
+        note(Q.Apostrophos, { klasma: true, gorgon: true }),
+        note(Q.Oligon, { gorgon: true }),
+        note(Q.Ison),
+      ],
+      beats: [0.5, 1, 0.5, 1],
+    },
+    {
+      name: 'a klasma on oligon with kentimata',
+      notes: [
+        note(Q.OligonPlusKentemata, { klasma: true }),
+        note(Q.OligonPlusKentemata, { gorgon: true }),
+        note(Q.Ison),
+      ],
+      beats: [1, 2, 0.5, 0.5, 1],
+    },
   ])('plays $name', ({ notes, beats: expected }) => {
     expect(beats(notes)).toEqual(expected);
   });
+
+  it.each([TimeNeume.Klasma_Top, TimeNeume.Klasma_Bottom])(
+    'keeps a %s on neumes with kentimata',
+    (klasma) => {
+      const element = new NoteElement();
+      element.quantitativeNeume = Q.OligonPlusKentemata;
+      element.timeNeume = klasma;
+      expect(element.timeNeume).toBe(klasma);
+    },
+  );
 });

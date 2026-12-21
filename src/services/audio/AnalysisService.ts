@@ -1082,6 +1082,7 @@ export class AnalysisService {
       }
 
       // If the piece starts with a gorgon, skip the first duration.
+      const takesFromPrevious = cur !== -1;
       if (cur === -1) {
         durations.shift();
         cur += 1;
@@ -1101,9 +1102,16 @@ export class AnalysisService {
           break;
         }
 
-        // Apply the gorgon.
+        // Apply the gorgon. When gorgons stand on consecutive notes, the
+        // previous note has already given up its time to its own gorgon, so
+        // it keeps what it has rather than falling silent.
         const affectedNode = nodes[cur] as TemporalNode;
-        affectedNode.duration -= durations[i];
+        if (
+          !(takesFromPrevious && i === 0) ||
+          affectedNode.duration - durations[i] > 0
+        ) {
+          affectedNode.duration -= durations[i];
+        }
         cur += 1;
       }
     }

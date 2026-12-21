@@ -462,7 +462,6 @@ export const timeReplacementMap = new Map<
     [
       {
         isPairedWith: [
-          ...kentemataNeumes,
           ...bottomOnlyKlasmaNeumes,
           QuantitativeNeume.Hyporoe,
           QuantitativeNeume.OligonPlusHyporoe,
@@ -479,7 +478,6 @@ export const timeReplacementMap = new Map<
     [
       {
         isPairedWith: [
-          ...kentemataNeumes,
           ...topOnlyKlasmaNeumes,
           QuantitativeNeume.Hyporoe,
           QuantitativeNeume.OligonPlusHyporoe,
