@@ -72,9 +72,9 @@
                 />
               </Field>
               <Field orientation="horizontal">
-                <FieldLabel for="playback-settings-dialog-vou">
+                <FieldLabel for="playback-settings-dialog-ni">
                   {{
-                    $t(($) => $.dialog.playbackSettings.frequencyVou, {
+                    $t(($) => $.dialog.playbackSettings.frequencyNi, {
                       ns: 'dialog',
                     })
                   }}
@@ -86,12 +86,12 @@
                       :max="1000"
                       :step="0.1"
                       :format-options="{ maximumFractionDigits: 3 }"
-                      :model-value="form.frequencyVou"
+                      :model-value="form.frequencyNi"
                       @update:model-value="onTuningChanged"
                     >
                       <NumberFieldContent>
                         <NumberFieldDecrement />
-                        <NumberFieldInput id="playback-settings-dialog-vou" />
+                        <NumberFieldInput id="playback-settings-dialog-ni" />
                         <NumberFieldIncrement />
                       </NumberFieldContent>
                     </NumberField>
@@ -593,7 +593,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Accidental } from '@/models/Neumes';
 import { normalizePlaybackInstrument } from '@/services/audio/Instruments';
 import type { PlaybackOptions } from '@/services/audio/PlaybackService';
-import { defaultFrequencyVou } from '@/services/audio/tuning';
+import { defaultFrequencyNi } from '@/services/audio/tuning';
 import {
   fraction0FormatOptions,
   fraction2FormatOptions,
@@ -1046,7 +1046,7 @@ function onDefaultAttractionZoMoriaChanged(value: number | undefined) {
 
 function onTuningChanged(value: number | undefined) {
   value = normalizeNumberFieldValue(value);
-  form.value.frequencyVou = value > 0 ? value : defaultFrequencyVou;
+  form.value.frequencyNi = value > 0 ? value : defaultFrequencyNi;
   emitPlaybackOptionsChanged();
 }
 

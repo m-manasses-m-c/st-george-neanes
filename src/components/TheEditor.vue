@@ -258,6 +258,7 @@ import {
   isRuleSeparator,
   ruleSeparator,
 } from '@/services/audio/Ruleset';
+import { loadSamples } from '@/services/audio/Samples';
 import {
   type DocumentSaveResult,
   saveDocument,
@@ -3057,21 +3058,21 @@ function openParagraphStylesDialog(
 
 const effectiveAudioOptions = computed(() => ({
   ...audioOptions,
-  frequencyVou: score.value.frequencyVou ?? audioOptions.frequencyVou,
+  frequencyNi: score.value.frequencyNi ?? audioOptions.frequencyNi,
 }));
 
 function updatePlaybackOptions(options: PlaybackOptions) {
-  if (score.value.frequencyVou != null) {
-    if (options.frequencyVou !== score.value.frequencyVou) {
+  if (score.value.frequencyNi != null) {
+    if (options.frequencyNi !== score.value.frequencyNi) {
       commandService.value.execute(
         scoreCommandFactory.create('update-properties', {
           target: score.value,
-          newValues: { frequencyVou: options.frequencyVou },
+          newValues: { frequencyNi: options.frequencyNi },
         }),
       );
       save();
     }
-    options = { ...options, frequencyVou: audioOptions.frequencyVou };
+    options = { ...options, frequencyNi: audioOptions.frequencyNi };
   }
   Object.assign(audioOptions, options);
 }
@@ -9071,9 +9072,13 @@ async function exportMedia(kind: 'mp3' | 'mp4') {
       /\.byzx?$/i,
       '',
     );
+    const mix = {
+      ...options,
+      samples: await loadSamples(options.instrument),
+    };
     if (kind === 'mp3') {
       const { exportMp3 } = await import('@/services/audio/Mp3Export');
-      const audio = await exportMp3(events, options);
+      const audio = await exportMp3(events, mix);
       await downloadFile(name + '.mp3', audio);
     } else {
       const { exportMp4 } = await import('@/services/audio/Mp4Export');
@@ -9083,7 +9088,7 @@ async function exportMedia(kind: 'mp3' | 'mp4') {
           score.value,
           filteredPages.value,
           events,
-          options,
+          mix,
           ({ progress }) => {
             const percent = Math.round(progress * 100);
             if (percent !== shown) {
@@ -9154,12 +9159,15 @@ async function playAudio(range?: ScoreElementSelectionRange) {
               (isMainStaff.value ? selectedElementIndex.value : 0),
           );
 
-      await audioService.play(
+      const started = await audioService.play(
         playbackEvents.value,
         audioOptions,
         startAt,
         range ? practiceLoop.value : undefined,
       );
+      if (!started) {
+        return;
+      }
 
       if (startAt) {
         selectedWorkspace.value.playbackTime = startAt.absoluteTime;
@@ -9245,7 +9253,8 @@ function stopPlaybackClock() {
 
 async function playTestTone() {
   try {
-    await audioService.playTestTone(effectiveAudioOptions.value.frequencyVou);
+    const { frequencyNi, instrument } = effectiveAudioOptions.value;
+    await audioService.playTestTone(frequencyNi, instrument);
   } catch (error) {
     console.error(error);
     showErrorToast(
@@ -9277,10 +9286,21 @@ function updateAudioOptionsSpeed(speed: number) {
   saveAudioOptions();
 }
 
-function updatePlaybackInstrument(instrument: PlaybackInstrument) {
+async function updatePlaybackInstrument(instrument: PlaybackInstrument) {
   audioOptions.instrument = instrument;
-  audioService.setInstrument(instrument);
   saveAudioOptions();
+  try {
+    await audioService.setInstrument(instrument);
+  } catch (error) {
+    console.error(error);
+    showErrorToast(
+      t(($) => $.toast.editor.playbackFailed, { ns: 'toast' }),
+      error,
+      {
+        fallback: t(($) => $.toast.editor.playbackStartFailed, { ns: 'toast' }),
+      },
+    );
+  }
 }
 
 function updatePlaybackMode(mode: PlaybackOptions['mode']) {

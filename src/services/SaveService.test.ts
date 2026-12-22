@@ -39,34 +39,37 @@ import { getRichTextLanguage } from '@/utils/richTextLanguage';
 
 import { SaveService } from './SaveService';
 
-it('leaves the former Di default unset so the score follows playback preferences', () => {
-  const score = SaveService.LoadScoreFromJson({
-    ...createLegacyScore(),
-    frequencyDi: 196,
-  });
-  expect(score.frequencyVou).toBeUndefined();
-  expect(SaveService.SaveScoreToJson(score).frequencyVou).toBeUndefined();
-});
+it.each([{ frequencyDi: 196 }, { frequencyVou: 440 }])(
+  'leaves the former default %o unset so the score follows preferences',
+  (saved) => {
+    const score = SaveService.LoadScoreFromJson({
+      ...createLegacyScore(),
+      ...saved,
+    });
+    expect(score.frequencyNi).toBeUndefined();
+    expect(SaveService.SaveScoreToJson(score).frequencyNi).toBeUndefined();
+  },
+);
 
-it('keeps an explicit Vou alongside the former Di default', () => {
+it('converts a custom Vou, even alongside the former Di default', () => {
   const score = SaveService.LoadScoreFromJson({
     ...createLegacyScore(),
     frequencyDi: 196,
     frequencyVou: 432,
   });
-  expect(score.frequencyVou).toBe(432);
+  expect(score.frequencyNi).toBeCloseTo(432 / 2 ** (22 / 72), 8);
 });
 
-it('converts custom legacy Di tuning and writes only Vou', () => {
+it('converts custom legacy Di tuning and writes only Ni', () => {
   const score = SaveService.LoadScoreFromJson({
     ...createLegacyScore(),
     frequencyDi: 220,
   });
   const saved = SaveService.SaveScoreToJson(score);
-  expect(saved.frequencyVou).toBeCloseTo(220 / 2 ** (20 / 72), 8);
+  expect(saved.frequencyNi).toBeCloseTo(220 / 2 ** (42 / 72), 8);
   expect(JSON.stringify(saved)).not.toContain('frequencyDi');
-  expect(SaveService.LoadScoreFromJson(saved).frequencyVou).toBe(
-    score.frequencyVou,
+  expect(SaveService.LoadScoreFromJson(saved).frequencyNi).toBe(
+    score.frequencyNi,
   );
 });
 

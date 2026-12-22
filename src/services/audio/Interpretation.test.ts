@@ -48,7 +48,7 @@ function indexed(elements: ScoreElement[]) {
 }
 
 const service = new PlaybackService();
-const options = createPlaybackOptions({ frequencyVou: 440 });
+const options = createPlaybackOptions({ frequencyNi: 220 });
 const play = (elements: ScoreElement[], rules = [createRule()]) =>
   service.computePlaybackSequence(elements, options, false, undefined, rules);
 

@@ -747,7 +747,7 @@ describe('EZ lessons', () => {
     });
     const playback = new PlaybackService();
     const options = createPlaybackOptions();
-    const base = 440 * 2 ** (-10 / 72);
+    const base = 220 * 2 ** (12 / 72);
     // Signed moria from Pa in the standard diatonic scale.
     const up = [10, 8, 12, 12, 10, 8, 12];
     const down = [12, 8, 10, 12, 12, 8, 10];

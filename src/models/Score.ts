@@ -20,7 +20,7 @@ export class DocumentProperties {
 }
 
 export class Score {
-  public frequencyVou?: number;
+  public frequencyNi?: number;
   public isRuleset = false;
   // Undefined retains legacy embedded rules. Null explicitly turns them off.
   public interpretationFileId?: string | null;

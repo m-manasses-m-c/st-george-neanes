@@ -13,9 +13,9 @@ this version is licensed under the [GNU GPL v3](LICENSE).
 - Toggle **Neume Selector** and **Lyrics** directly in the toolbar. Use the
   export icon for PDF output through native export or the system print dialog.
 - Choose both tracks, melody alone or ison alone. Playback Settings lets you
-  adjust Vou (440 Hz by default) and both track levels. Scores with a custom
-  tuning keep their pitch. Scores with the old Di default of 196 Hz follow
-  your playback preferences.
+  adjust Ni (220 Hz by default) and both track levels. Scores with a custom
+  tuning keep their pitch. Scores with a former default (Vou at 440 Hz or Di
+  at 196 Hz) follow your playback preferences.
 - The red light and dark themes share the vector mark in `icons/icon.svg`.
 - The web, Android and iOS versions open on a home page with a score library:
   folders and subfolders, search, sorting, and import of `.byz`, `.byzx`
@@ -160,3 +160,5 @@ The following bundled fonts are licensed under the [SIL Open Font License (OFL),
 ## Acknowledgements
 
 This software uses the "EZ" Byzantine Music Font Package created at St. Anthony's Greek Orthodox Monastery. See [the monastery's website](https://stanthonysmonastery.org/pages/writing-with-byzantine-notation) for more details. Thank you for your work on these fonts, without which this program would not be possible.
+
+The recorded instrument sounds come from the [FluidR3 GM soundfont](https://github.com/gleitz/midi-js-soundfonts) by Frank Wen, licensed under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). See [the sample notes](./src/assets/samples/README.md).

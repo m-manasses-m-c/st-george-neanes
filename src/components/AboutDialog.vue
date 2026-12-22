@@ -69,6 +69,9 @@
               })
             }}
           </p>
+          <p class="text-sm leading-6 text-muted-foreground">
+            {{ $t(($) => $.dialog.about.soundCredits, { ns: 'dialog' }) }}
+          </p>
         </section>
 
         <div class="flex flex-wrap gap-2">

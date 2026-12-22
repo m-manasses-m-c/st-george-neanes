@@ -31,6 +31,7 @@ export class DocumentProperties {
 }
 
 export class Score {
+  public frequencyNi?: number;
   public frequencyVou?: number;
   public frequencyDi?: number;
   public isRuleset?: boolean;

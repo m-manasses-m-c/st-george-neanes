@@ -3,13 +3,13 @@ import { describe, expect, it } from 'vitest';
 import { ModeKeyElement, NoteElement, TextBoxElement } from '@/models/Element';
 import { QuantitativeNeume } from '@/models/Neumes';
 
-import { PLAYBACK_INSTRUMENTS, type PlaybackInstrument } from './Instruments';
-import { exportMp3, MP3_SAMPLE_RATE, renderSamples } from './Mp3Export';
+import { exportMp3, renderSamples } from './Mp3Export';
 import {
   createPlaybackOptions,
   type PlaybackSequenceEvent,
   PlaybackService,
 } from './PlaybackService';
+import { prepareSample, type SampleSet } from './Samples';
 
 const options = createPlaybackOptions();
 
@@ -101,180 +101,107 @@ describe('full score MP3', () => {
     expect(blocks[57].some((x) => x !== 0)).toBe(true);
   });
 
-  it('exports MP3_SAMPLE_RATE and keeps default output identical when instrument is omitted', () => {
-    expect(MP3_SAMPLE_RATE).toBe(44100);
-    const phrase: PlaybackSequenceEvent[] = [
-      { ...note, isonFrequency: 146.83 },
-      {
-        ...note,
-        frequency: 246.94,
-        isonFrequency: 146.83,
-        absoluteTime: 0.5,
-        transportTime: 0.5,
-      },
-    ];
-    const withoutInstrument = [
-      ...renderSamples(phrase, {
-        mode: 'both',
-        volumeMelody: 0,
-        volumeIson: -4,
-      }),
-    ];
-    const explicitDefault = [
-      ...renderSamples(phrase, {
-        mode: 'both',
-        volumeMelody: 0,
-        volumeIson: -4,
-        instrument: 'default',
-      }),
-    ];
-    expect(withoutInstrument.length).toBe(explicitDefault.length);
-    for (let i = 0; i < withoutInstrument.length; i++) {
-      expect(Array.from(withoutInstrument[i])).toEqual(
-        Array.from(explicitDefault[i]),
-      );
+  function tone(frequency: number) {
+    return Float32Array.from({ length: 3 * 44100 }, (_, i) =>
+      Math.sin((2 * Math.PI * frequency * i) / 44100),
+    );
+  }
+
+  function toneSet(sustained: boolean): SampleSet {
+    const samples = [110, 130.81, 155.56, 185, 220, 261.63].map((frequency) =>
+      prepareSample([tone(frequency)], frequency, sustained),
+    );
+    return { attack: 0.01, release: 0.05, sustained, samples };
+  }
+
+  function measure(blocks: Int16Array[], from: number, to: number) {
+    const data = blocks.flatMap((block) => Array.from(block));
+    const part = data.slice(from * 44100, to * 44100).map((x) => x / 32767);
+    const level = Math.sqrt(part.reduce((a, x) => a + x * x, 0) / part.length);
+    // Interpolated upward zero crossings give the pitch.
+    const crossings: number[] = [];
+    for (let i = 1; i < part.length; i++) {
+      if (part[i - 1] < 0 && part[i] >= 0) {
+        crossings.push(i - part[i] / (part[i] - part[i - 1]));
+      }
     }
-  });
+    const frequency =
+      ((crossings.length - 1) * 44100) / (crossings.at(-1)! - crossings[0]);
+    return { level, frequency };
+  }
 
-  it('renders distinct, well-leveled PCM audio for every instrument', () => {
-    const phrase: PlaybackSequenceEvent[] = [
-      {
-        type: 'note',
-        frequency: 196,
-        isonFrequency: 146.83,
-        elementIndex: 0,
-        duration: 0.6,
-        bpm: 100,
-        absoluteTime: 0,
-        transportTime: 0,
-      },
-      {
-        type: 'note',
-        frequency: 220,
-        isonFrequency: 146.83,
-        elementIndex: 1,
-        duration: 0.6,
-        bpm: 100,
-        absoluteTime: 0.6,
-        transportTime: 0.6,
-      },
-    ];
+  const mix = { mode: 'both', volumeMelody: 0, volumeIson: 0 } as const;
 
-    const signatures = new Map<PlaybackInstrument, Int16Array>();
-
-    for (const instrument of PLAYBACK_INSTRUMENTS) {
+  it('plays recordings at the exact pitch of the chant', () => {
+    const samples = toneSet(true);
+    // One moria apart, and halfway between two recordings.
+    for (const frequency of [196, 196 * 2 ** (1 / 72), 240]) {
       const blocks = [
-        ...renderSamples(phrase, createPlaybackOptions({ instrument })),
+        ...renderSamples([{ ...note, frequency, duration: 1 }], {
+          ...mix,
+          samples,
+        }),
       ];
-      expect(blocks.length).toBeGreaterThan(40);
-
-      let sumSquares = 0;
-      let sampleCount = 0;
-      let peak = 0;
-      let clipped = 0;
-
-      for (const block of blocks) {
-        for (let i = 0; i < block.length; i++) {
-          const sample = block[i];
-          const abs = Math.abs(sample);
-          if (abs > peak) {
-            peak = abs;
-          }
-          if (abs >= 32767) {
-            clipped++;
-          }
-          sumSquares += (sample / 32767) ** 2;
-          sampleCount++;
-        }
-      }
-
-      const rms = Math.sqrt(sumSquares / sampleCount);
-      expect(peak, `${instrument} peak`).toBeGreaterThan(2500);
-      expect(rms, `${instrument} rms`).toBeGreaterThan(0.03);
-      expect(rms, `${instrument} rms`).toBeLessThan(0.65);
-      expect(
-        clipped / sampleCount,
-        `${instrument} clipping ratio`,
-      ).toBeLessThan(0.005);
-
-      signatures.set(instrument, blocks[12]);
-    }
-
-    // Verify every pair of instruments produces measurably different waveforms.
-    for (let i = 0; i < PLAYBACK_INSTRUMENTS.length; i++) {
-      for (let j = i + 1; j < PLAYBACK_INSTRUMENTS.length; j++) {
-        const a = signatures.get(PLAYBACK_INSTRUMENTS[i])!;
-        const b = signatures.get(PLAYBACK_INSTRUMENTS[j])!;
-        let diff = 0;
-        for (let k = 0; k < a.length; k++) {
-          diff += Math.abs(a[k] - b[k]);
-        }
-        expect(
-          diff / a.length,
-          `${PLAYBACK_INSTRUMENTS[i]} vs ${PLAYBACK_INSTRUMENTS[j]}`,
-        ).toBeGreaterThan(50);
-      }
+      const heard = measure(blocks, 0.1, 0.9);
+      expect(1200 * Math.log2(heard.frequency / frequency)).toBeCloseTo(0, 1);
     }
   });
 
-  it('sustains ison through rests and respects melody/ison track modes for all instruments', () => {
+  it('holds a sustained ison past the end of the recording without a dip', () => {
+    const blocks = [
+      ...renderSamples([{ ...note, isonFrequency: 146.83, duration: 12 }], {
+        ...mix,
+        mode: 'ison',
+        samples: toneSet(true),
+      }),
+    ];
+    const levels = Array.from(
+      { length: 50 },
+      (_, i) => measure(blocks, 0.5 + i * 0.2, 0.7 + i * 0.2).level,
+    );
+    expect(Math.max(...levels) / Math.min(...levels)).toBeLessThan(1.05);
+    expect(measure(blocks, 0.5, 11.5).frequency).toBeCloseTo(146.83, 1);
+  });
+
+  it('strikes a long ison again on instruments that die away', () => {
+    const phrase = Array.from({ length: 6 }, (_, i) => ({
+      ...note,
+      isonFrequency: 146.83,
+      duration: 1,
+      absoluteTime: i,
+      transportTime: i,
+    }));
+    const render = (events: PlaybackSequenceEvent[]) => [
+      ...renderSamples(events, {
+        ...mix,
+        mode: 'ison',
+        samples: toneSet(false),
+      }),
+    ];
+    expect(measure(render(phrase), 4.5, 5.5).level).toBeGreaterThan(0.05);
+    const held = [{ ...phrase[0], duration: 6 }];
+    expect(measure(render(held), 4.5, 5.5).level).toBe(0);
+  });
+
+  it('releases a recorded melody note after it ends', () => {
     const rest: PlaybackSequenceEvent = {
       ...note,
       type: 'rest',
       absoluteTime: 0.5,
       transportTime: 0.5,
-      duration: 0.6,
+      duration: 1,
     };
-
-    for (const instrument of PLAYBACK_INSTRUMENTS) {
-      const isonOnly = createPlaybackOptions({ mode: 'ison', instrument });
-      const silent = [...renderSamples([note], isonOnly)];
-      expect(
-        silent.every((block) => block.every((x) => x === 0)),
-        `${instrument} silent ison`,
-      ).toBe(true);
-
-      const sustained = [
-        ...renderSamples([{ ...note, isonFrequency: 146.83 }, rest], isonOnly),
-      ];
-      // Block 30 is ~0.78s, well into the rest after the melody note ends.
-      expect(
-        sustained[30].some((x) => Math.abs(x) > 100),
-        `${instrument} sustained ison`,
-      ).toBe(true);
-
-      const melodyOnly = createPlaybackOptions({ mode: 'melody', instrument });
-      const melodyBlocks = [
-        ...renderSamples(
-          [{ ...note, isonFrequency: 146.83 }, rest],
-          melodyOnly,
-        ),
-      ];
-      expect(
-        melodyBlocks[4].some((x) => Math.abs(x) > 100),
-        `${instrument} active melody`,
-      ).toBe(true);
-      // Block 36 is ~0.94s, past the melody release tail for every instrument.
-      expect(
-        melodyBlocks[36].every((x) => x === 0),
-        `${instrument} released melody`,
-      ).toBe(true);
-    }
+    const blocks = [
+      ...renderSamples([note, rest], { ...mix, samples: toneSet(true) }),
+    ];
+    expect(measure(blocks, 0.1, 0.4).level).toBeGreaterThan(0.03);
+    expect(measure(blocks, 1, 1.4).level).toBe(0);
   });
 
-  it('produces valid MP3 frames for non-default instruments', async () => {
-    const events = new PlaybackService().computePlaybackSequence(
-      unit(),
-      createPlaybackOptions({ instrument: 'choir' }),
-      false,
-    );
-    const file = await exportMp3(
-      events,
-      createPlaybackOptions({ instrument: 'choir' }),
-    );
-    expect(file.type).toBe('audio/mpeg');
+  it('encodes recorded instruments as MP3', async () => {
+    const file = await exportMp3([note], { ...mix, samples: toneSet(true) });
     const bytes = new Uint8Array(await file.arrayBuffer());
-    expect(bytes.length).toBeGreaterThan(0);
+    expect(file.type).toBe('audio/mpeg');
     expect(bytes[0]).toBe(0xff);
     expect(bytes[1] & 0xfe).toBe(0xfa);
   });

@@ -5,10 +5,8 @@ import { shallowRef } from 'vue';
 import { EventBus } from '@/eventBus';
 import {
   DEFAULT_PLAYBACK_INSTRUMENT,
-  getInstrumentProfile,
   normalizePlaybackInstrument,
   type PlaybackInstrument,
-  type VoiceRole,
 } from '@/services/audio/Instruments';
 import type {
   PlaybackOptions,
@@ -20,6 +18,14 @@ import {
   type PlaybackMode,
   selectTracks,
 } from './PlaybackService';
+import {
+  type InstrumentSample,
+  loadSamples,
+  nearestSample,
+  needsIsonRestrike,
+  SAMPLE_RATE,
+  type SampleSet,
+} from './Samples';
 
 export enum AudioServiceEventNames {
   EventPlay = 'EventPlay',
@@ -44,184 +50,124 @@ export interface InstrumentVoice {
   dispose(): void;
 }
 
-function createInstrumentVoice(
-  instrument: PlaybackInstrument,
-  role: VoiceRole,
-  destination: Tone.ToneAudioNode,
-): InstrumentVoice {
-  const normalized = normalizePlaybackInstrument(instrument);
+const audioBuffers = new WeakMap<InstrumentSample, AudioBuffer>();
 
-  if (normalized === DEFAULT_PLAYBACK_INSTRUMENT) {
-    const synth = new Tone.Synth().connect(destination);
-    return {
-      volume: synth.volume,
-      triggerAttack(frequency, time) {
-        synth.triggerAttack(frequency, time);
-      },
-      triggerRelease(time) {
-        synth.triggerRelease(time);
-      },
-      triggerAttackRelease(frequency, duration, time) {
-        synth.triggerAttackRelease(frequency, duration, time);
-      },
-      dispose() {
-        synth.dispose();
-      },
+function getAudioBuffer(sample: InstrumentSample) {
+  let buffer = audioBuffers.get(sample);
+  if (buffer == null) {
+    const { channels } = sample;
+    buffer = Tone.getContext().createBuffer(
+      channels.length,
+      channels[0].length,
+      SAMPLE_RATE,
+    );
+    for (const [i, channel] of channels.entries()) {
+      buffer.getChannelData(i).set(channel);
+    }
+    audioBuffers.set(sample, buffer);
+  }
+  return buffer;
+}
+
+// Plays one note at a time. The previous note rings out under the next one.
+class SampledVoice implements InstrumentVoice {
+  private readonly output: Tone.Volume;
+  private note: {
+    source: AudioBufferSourceNode;
+    envelope: GainNode;
+    gain: number;
+    soundsAt: number;
+    releasedAt: number;
+  } | null = null;
+
+  constructor(
+    private readonly set: SampleSet,
+    destination: Tone.ToneAudioNode,
+  ) {
+    this.output = new Tone.Volume(0).connect(destination);
+  }
+
+  get volume() {
+    return this.output.volume;
+  }
+
+  triggerAttack(frequency: Tone.Unit.Frequency, time?: Tone.Unit.Time) {
+    const start = Tone.Time(time ?? Tone.now()).toSeconds();
+    this.triggerRelease(start);
+
+    const hertz = Tone.Frequency(frequency).toFrequency();
+    const sample = nearestSample(this.set, hertz);
+    const context = Tone.getContext();
+    const source = context.createBufferSource();
+    source.buffer = getAudioBuffer(sample);
+    source.playbackRate.value = hertz / sample.frequency;
+    if (sample.loop) {
+      source.loop = true;
+      source.loopStart = sample.loop.start / SAMPLE_RATE;
+      source.loopEnd = sample.loop.end / SAMPLE_RATE;
+    }
+    const envelope = context.createGain();
+    const soundsAt = start + this.set.attack;
+    envelope.gain.setValueAtTime(0, start);
+    envelope.gain.linearRampToValueAtTime(sample.gain, soundsAt);
+    source.connect(envelope);
+    Tone.connect(envelope, this.output);
+    source.onended = () => {
+      source.disconnect();
+      envelope.disconnect();
+    };
+    source.start(start);
+    this.note = {
+      source,
+      envelope,
+      gain: sample.gain,
+      soundsAt,
+      releasedAt: Infinity,
     };
   }
 
-  const profile = getInstrumentProfile(normalized);
-  const partials = [...profile.partials];
-  const oscillator =
-    profile.detuneCents.length > 1
-      ? ({
-          type: 'fatcustom',
-          partials,
-          count: profile.detuneCents.length,
-          spread:
-            profile.detuneCents[profile.detuneCents.length - 1] -
-            profile.detuneCents[0],
-        } as const)
-      : ({
-          type: 'custom',
-          partials,
-        } as const);
-
-  const envelope = profile.envelope[role];
-  const synth: Tone.Synth | Tone.MonoSynth = profile.filterEnvelope
-    ? new Tone.MonoSynth({
-        oscillator,
-        envelope,
-        filter: {
-          type: 'lowpass',
-          rolloff: -12,
-          Q: profile.filterEnvelope.q,
-        },
-        filterEnvelope: {
-          baseFrequency: profile.filterEnvelope.baseFrequencyHz,
-          octaves: profile.filterEnvelope.octaves,
-          attack: profile.filterEnvelope.attack,
-          decay: profile.filterEnvelope.decay,
-          sustain: profile.filterEnvelope.sustain,
-          release: profile.filterEnvelope.release,
-        },
-      })
-    : new Tone.Synth({
-        oscillator,
-        envelope,
-      });
-
-  const nodesToDispose: Tone.ToneAudioNode[] = [synth];
-
-  const volumeNode = new Tone.Volume(0).connect(destination);
-  const trimNode = new Tone.Gain(Tone.dbToGain(profile.toneGainDb)).connect(
-    volumeNode,
-  );
-  const lowpass = new Tone.Filter({
-    type: 'lowpass',
-    frequency: profile.lowpassHz[role],
-    rolloff: -12,
-  }).connect(trimNode);
-
-  nodesToDispose.push(lowpass, trimNode, volumeNode);
-
-  let chainHead: Tone.ToneAudioNode = lowpass;
-  if (profile.formants && profile.formants.length > 0) {
-    for (let i = profile.formants.length - 1; i >= 0; i--) {
-      const formant = profile.formants[i];
-      const filter = new Tone.Filter({
-        type: 'peaking',
-        frequency: formant.frequencyHz,
-        Q: formant.q,
-        gain: formant.gainDb,
-      }).connect(chainHead);
-      nodesToDispose.push(filter);
-      chainHead = filter;
+  triggerRelease(time?: Tone.Unit.Time) {
+    if (this.note == null) {
+      return;
     }
-  }
-  synth.connect(chainHead);
-
-  let vibratoLfo: Tone.LFO | null = null;
-  let vibratoStarted = false;
-  if (profile.vibrato) {
-    const vib = profile.vibrato[role];
-    vibratoLfo = new Tone.LFO({
-      frequency: vib.rateHz,
-      min: -vib.depthCents,
-      max: vib.depthCents,
-      type: 'sine',
-    }).connect(synth.detune);
-  }
-
-  let breathNoise: Tone.Noise | null = null;
-  let breathEnv: Tone.AmplitudeEnvelope | null = null;
-  let breathStarted = false;
-  if (profile.breathNoise) {
-    const breath = profile.breathNoise;
-    breathNoise = new Tone.Noise('pink');
-    const breathFilter = new Tone.Filter({
-      type: 'bandpass',
-      frequency: breath.centerHz,
-      Q: breath.q,
-    });
-    breathEnv = new Tone.AmplitudeEnvelope({
-      attack: breath.attack,
-      decay: breath.decay,
-      sustain: breath.sustain,
-      release: breath.release,
-    });
-    const breathGain = new Tone.Gain(
-      role === 'ison' ? breath.level * 0.55 : breath.level,
-    );
-    breathNoise.chain(breathFilter, breathEnv, breathGain, trimNode);
-    nodesToDispose.push(breathFilter, breathEnv, breathGain);
-  }
-
-  function ensureModulatorsStarted() {
-    if (vibratoLfo && !vibratoStarted) {
-      vibratoLfo.start();
-      vibratoStarted = true;
+    const { source, envelope, gain, soundsAt, releasedAt } = this.note;
+    const end = Math.max(Tone.Time(time ?? Tone.now()).toSeconds(), soundsAt);
+    if (end >= releasedAt) {
+      return;
     }
-    if (breathNoise && !breathStarted) {
-      breathNoise.start();
-      breathStarted = true;
+    if (releasedAt !== Infinity) {
+      envelope.gain.cancelScheduledValues(end);
     }
+    envelope.gain.setValueAtTime(gain, end);
+    envelope.gain.setTargetAtTime(0, end, this.set.release);
+    source.stop(end + this.set.release * 7);
+    this.note.releasedAt = end;
   }
 
-  return {
-    volume: volumeNode.volume,
-    triggerAttack(frequency, time) {
-      ensureModulatorsStarted();
-      synth.triggerAttack(frequency, time);
-      breathEnv?.triggerAttack(time);
-    },
-    triggerRelease(time) {
-      synth.triggerRelease(time);
-      breathEnv?.triggerRelease(time);
-    },
-    triggerAttackRelease(frequency, duration, time) {
-      ensureModulatorsStarted();
-      synth.triggerAttackRelease(frequency, duration, time);
-      breathEnv?.triggerAttackRelease(duration, time);
-    },
-    dispose() {
-      if (vibratoLfo) {
-        if (vibratoStarted) {
-          vibratoLfo.stop();
-        }
-        vibratoLfo.dispose();
-      }
-      if (breathNoise) {
-        if (breathStarted) {
-          breathNoise.stop();
-        }
-        breathNoise.dispose();
-      }
-      for (const node of nodesToDispose) {
-        node.dispose();
-      }
-    },
-  };
+  triggerAttackRelease(
+    frequency: Tone.Unit.Frequency,
+    duration: Tone.Unit.Time,
+    time?: Tone.Unit.Time,
+  ) {
+    const start = Tone.Time(time ?? Tone.now()).toSeconds();
+    this.triggerAttack(frequency, start);
+    this.triggerRelease(start + Tone.Time(duration).toSeconds());
+  }
+
+  dispose() {
+    this.triggerRelease();
+    // Let the last note ring out before disconnecting it.
+    setTimeout(() => this.output.dispose(), this.set.release * 7000 + 100);
+  }
+}
+
+function createInstrumentVoice(
+  samples: SampleSet | null,
+  destination: Tone.ToneAudioNode,
+): InstrumentVoice {
+  return samples
+    ? new SampledVoice(samples, destination)
+    : new Tone.Synth().connect(destination);
 }
 
 export class AudioService {
@@ -243,6 +189,7 @@ export class AudioService {
   private beatSynth: Tone.Synth | null = null;
   private mode: PlaybackMode = 'both';
   private instrument: PlaybackInstrument = DEFAULT_PLAYBACK_INSTRUMENT;
+  private samples: SampleSet | null = null;
   private melodyVolume = 0;
   private isonVolume = -4;
 
@@ -258,18 +205,18 @@ export class AudioService {
     this.mode = mode;
   }
 
-  getInstrument(): PlaybackInstrument {
-    return this.instrument;
-  }
-
-  setInstrument(instrument: PlaybackInstrument) {
+  // Loads the recordings before switching, so playback continues meanwhile.
+  async setInstrument(instrument: PlaybackInstrument) {
     const next = normalizePlaybackInstrument(instrument);
-    if (next === this.instrument) {
+    this.instrument = next;
+    const samples = await loadSamples(next);
+    // A later choice wins, whichever finishes loading first.
+    if (this.instrument !== next || this.samples === samples) {
       return;
     }
-    this.instrument = next;
+    this.samples = samples;
 
-    // Defer Tone.js node creation until voices have been initialized after a user gesture.
+    // The voices are created after a user gesture, with these samples.
     if (this.synth == null && this.isonSynth == null) {
       return;
     }
@@ -282,17 +229,13 @@ export class AudioService {
         : 0;
 
     this.disposeVoices();
-
-    const synth = this.getSynth();
+    this.getSynth();
     const isonSynth = this.getIsonSynth();
-    synth.volume.value = this.melodyVolume;
-    isonSynth.volume.value = this.isonVolume;
 
+    this.currentIsonFrequency = activeIson;
     if (activeIson > 0) {
+      this.isonAttackTime = Tone.now();
       isonSynth.triggerAttack(activeIson);
-      this.currentIsonFrequency = activeIson;
-    } else {
-      this.currentIsonFrequency = 0;
     }
   }
 
@@ -307,6 +250,9 @@ export class AudioService {
   }
 
   private currentIsonFrequency = 0;
+  private isonAttackTime = 0;
+  // Counts play and stop requests, so stopping also cancels a pending start.
+  private playRequest = 0;
 
   part: Tone.Part | null = null;
 
@@ -356,11 +302,7 @@ export class AudioService {
 
   private getSynth(): InstrumentVoice {
     if (this.synth == null) {
-      this.synth = createInstrumentVoice(
-        this.instrument,
-        'melody',
-        this.getMelodyLimiter(),
-      );
+      this.synth = createInstrumentVoice(this.samples, this.getMelodyLimiter());
       this.synth.volume.value = this.melodyVolume;
     }
 
@@ -370,8 +312,7 @@ export class AudioService {
   private getIsonSynth(): InstrumentVoice {
     if (this.isonSynth == null) {
       this.isonSynth = createInstrumentVoice(
-        this.instrument,
-        'ison',
+        this.samples,
         this.getIsonLimiter(),
       );
       this.isonSynth.volume.value = this.isonVolume;
@@ -400,15 +341,14 @@ export class AudioService {
     return { click: this.clickSynth, beat: this.beatSynth };
   }
 
-  private async initializeAudio(): Promise<{
+  private async initializeAudio(instrument: PlaybackInstrument): Promise<{
     synth: InstrumentVoice;
     isonSynth: InstrumentVoice;
   }> {
-    // Create the synths first so Tone's real AudioContext is materialized
+    // Create a node first so Tone's real AudioContext is materialized
     // (getContext() swaps out the DummyContext), then resume that context.
     // Resuming before any node exists would only resume the DummyContext.
-    const synth = this.getSynth();
-    const isonSynth = this.getIsonSynth();
+    this.getOutput();
 
     // On iPhone and iPad, web audio is silenced by the ring/silent switch
     // unless the page says it plays media, like a music app.
@@ -419,9 +359,11 @@ export class AudioService {
       audioSession.type = 'playback';
     }
 
+    // Resume before loading, while the user gesture still counts.
     await Tone.start();
+    await this.setInstrument(instrument);
 
-    return { synth, isonSynth };
+    return { synth: this.getSynth(), isonSynth: this.getIsonSynth() };
   }
 
   private disposeVoices() {
@@ -461,14 +403,18 @@ export class AudioService {
     this.releaseTracks(time);
   };
 
+  // Returns false if playback was stopped or restarted while loading.
   async play(
     events: PlaybackSequenceEvent[],
     options: PlaybackOptions,
     startAt: PlaybackSequenceEvent | undefined,
     practiceLoop?: boolean,
   ) {
-    this.setInstrument(options.instrument);
-    const { synth, isonSynth } = await this.initializeAudio();
+    const request = ++this.playRequest;
+    const { synth, isonSynth } = await this.initializeAudio(options.instrument);
+    if (request !== this.playRequest) {
+      return false;
+    }
 
     this.stop();
 
@@ -509,8 +455,13 @@ export class AudioService {
               if (this.currentIsonFrequency !== 0) {
                 this.isonSynth?.triggerRelease(time);
               }
-            } else if (unison || ison !== this.currentIsonFrequency) {
+            } else if (
+              unison ||
+              ison !== this.currentIsonFrequency ||
+              needsIsonRestrike(this.samples, time - this.isonAttackTime)
+            ) {
               this.isonSynth?.triggerAttack(ison, time);
+              this.isonAttackTime = time;
             }
             this.currentIsonFrequency = unison ? -1 : ison;
           }
@@ -612,6 +563,7 @@ export class AudioService {
     Tone.getTransport().seconds = Math.max(startTime, 0);
 
     Tone.getTransport().start();
+    return true;
   }
 
   private clearPracticeLoop() {
@@ -623,6 +575,7 @@ export class AudioService {
   }
 
   stop() {
+    this.playRequest++;
     if (this.loggingEnabled) {
       console.log('AudioService', 'stop');
     }
@@ -735,11 +688,8 @@ export class AudioService {
     });
   }
 
-  async playTestTone(frequency: number, instrument?: PlaybackInstrument) {
-    if (instrument !== undefined) {
-      this.setInstrument(instrument);
-    }
-    const { synth } = await this.initializeAudio();
+  async playTestTone(frequency: number, instrument: PlaybackInstrument) {
+    const { synth } = await this.initializeAudio(instrument);
 
     synth.volume.value = 0;
     Tone.getTransport().bpm.value = 120;

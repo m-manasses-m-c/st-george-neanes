@@ -1,24 +1,20 @@
 import { Mp3Encoder } from 'virtual:lamejs';
 
 import {
-  DEFAULT_PLAYBACK_INSTRUMENT,
-  type EnvelopeSpec,
-  getInstrumentProfile,
-  type InstrumentProfile,
-  normalizePlaybackInstrument,
-  type PlaybackInstrument,
-  type VoiceRole,
-} from './Instruments';
-import {
   getBeatTimes,
   type PlaybackOptions,
   type PlaybackSequenceEvent,
   selectTracks,
 } from './PlaybackService';
+import {
+  type InstrumentSample,
+  nearestSample,
+  needsIsonRestrike,
+  SAMPLE_RATE,
+  type SampleSet,
+} from './Samples';
 
-export const MP3_SAMPLE_RATE = 44100;
-
-const sampleRate = MP3_SAMPLE_RATE;
+const sampleRate = SAMPLE_RATE;
 const blockSize = 1152;
 const release = 0.12;
 const gain = (db: number) => 10 ** ((db - 7) / 20);
@@ -27,7 +23,8 @@ export type Mix = Pick<
   PlaybackOptions,
   'mode' | 'volumeMelody' | 'volumeIson'
 > & {
-  instrument?: PlaybackInstrument;
+  // The recorded instrument. Without one, the synthesizer plays.
+  samples?: SampleSet | null;
 };
 
 interface PcmVoice {
@@ -83,341 +80,96 @@ class Voice implements PcmVoice {
   }
 }
 
-type BiquadType = 'lowpass' | 'bandpass' | 'peaking';
-
-class BiquadFilter {
-  private b0 = 1;
-  private b1 = 0;
-  private b2 = 0;
-  private a1 = 0;
-  private a2 = 0;
-  private z1 = 0;
-  private z2 = 0;
-
-  constructor(
-    private readonly type: BiquadType,
-    frequencyHz: number,
-    q = 1,
-    gainDb = 0,
-  ) {
-    this.configure(frequencyHz, q, gainDb);
-  }
-
-  configure(frequencyHz: number, q = 1, gainDb = 0) {
-    const freq = Math.max(20, Math.min(sampleRate * 0.45, frequencyHz));
-    const w0 = (2 * Math.PI * freq) / sampleRate;
-    const cosW0 = Math.cos(w0);
-    const sinW0 = Math.sin(w0);
-    const alpha = sinW0 / (2 * Math.max(0.1, q));
-
-    let b0: number;
-    let b1: number;
-    let b2: number;
-    let a0: number;
-    let a1: number;
-    let a2: number;
-
-    if (this.type === 'lowpass') {
-      b0 = (1 - cosW0) / 2;
-      b1 = 1 - cosW0;
-      b2 = (1 - cosW0) / 2;
-      a0 = 1 + alpha;
-      a1 = -2 * cosW0;
-      a2 = 1 - alpha;
-    } else if (this.type === 'bandpass') {
-      b0 = alpha;
-      b1 = 0;
-      b2 = -alpha;
-      a0 = 1 + alpha;
-      a1 = -2 * cosW0;
-      a2 = 1 - alpha;
-    } else {
-      const a = 10 ** (gainDb / 40);
-      b0 = 1 + alpha * a;
-      b1 = -2 * cosW0;
-      b2 = 1 - alpha * a;
-      a0 = 1 + alpha / a;
-      a1 = -2 * cosW0;
-      a2 = 1 - alpha / a;
-    }
-
-    this.b0 = b0 / a0;
-    this.b1 = b1 / a0;
-    this.b2 = b2 / a0;
-    this.a1 = a1 / a0;
-    this.a2 = a2 / a0;
-  }
-
-  reset() {
-    this.z1 = 0;
-    this.z2 = 0;
-  }
-
-  process(x: number): number {
-    const y = this.b0 * x + this.z1;
-    this.z1 = this.b1 * x - this.a1 * y + this.z2;
-    this.z2 = this.b2 * x - this.a2 * y;
-    return y;
-  }
+interface SampledNote {
+  sample: InstrumentSample;
+  position: number;
+  step: number;
+  start: number;
+  end: number;
 }
 
-function evalAdsr(age: number, env: EnvelopeSpec): number {
-  if (age <= 0) {
-    return 0;
-  }
-  if (age < env.attack) {
-    return age / env.attack;
-  }
-  const decayAge = age - env.attack;
-  const tau = Math.max(0.005, env.decay / 2.5);
-  return env.sustain + (1 - env.sustain) * Math.exp(-decayAge / tau);
-}
-
-class InstrumentPcmVoice implements PcmVoice {
-  private start = 0;
-  private end = 0;
-  private frequency = 0;
-  private transition = 0;
-  private lastOutput = 0;
-  private filterUpdateCounter = 0;
-  private noiseState: number;
-
-  private readonly partials: readonly number[];
-  private readonly detuneRatios: readonly number[];
-  private readonly phases: Float64Array;
-  private readonly oscScale: number;
-  private readonly envelope: EnvelopeSpec;
-  private readonly dynFilter: BiquadFilter | null;
-  private readonly formantFilters: readonly BiquadFilter[];
-  private readonly lowpass: BiquadFilter;
-  private readonly breathFilter: BiquadFilter | null;
+// Renders the recordings the way the live voice plays them, in mono. The
+// channels hold different room sound, so adding them would hollow the tone.
+class SampledPcmVoice implements PcmVoice {
+  private notes: SampledNote[] = [];
 
   constructor(
     private readonly volume: number,
-    private readonly profile: InstrumentProfile,
-    private readonly role: VoiceRole,
-  ) {
-    this.partials = profile.partials;
-    this.detuneRatios = profile.detuneCents.map((cents) => 2 ** (cents / 1200));
-    this.phases = new Float64Array(this.detuneRatios.length);
-    for (let i = 0; i < this.phases.length; i++) {
-      this.phases[i] = i / this.phases.length;
-    }
-
-    const partialL2 = Math.sqrt(
-      this.partials.reduce((total, amp) => total + amp * amp, 0),
-    );
-    this.oscScale =
-      1 / (Math.max(1, partialL2) * Math.sqrt(this.detuneRatios.length));
-
-    this.envelope = profile.envelope[role];
-    this.dynFilter = profile.filterEnvelope
-      ? new BiquadFilter(
-          'lowpass',
-          profile.filterEnvelope.baseFrequencyHz,
-          profile.filterEnvelope.q,
-        )
-      : null;
-    this.formantFilters = (profile.formants ?? []).map(
-      (formant) =>
-        new BiquadFilter(
-          'peaking',
-          formant.frequencyHz,
-          formant.q,
-          formant.gainDb,
-        ),
-    );
-    this.lowpass = new BiquadFilter('lowpass', profile.lowpassHz[role], 0.707);
-    this.breathFilter = profile.breathNoise
-      ? new BiquadFilter(
-          'bandpass',
-          profile.breathNoise.centerHz,
-          profile.breathNoise.q,
-        )
-      : null;
-    this.noiseState = role === 'melody' ? 0x12345678 : 0x9abcdef1;
-  }
-
-  private nextNoise(): number {
-    let x = this.noiseState;
-    x ^= x << 13;
-    x ^= x >>> 17;
-    x ^= x << 5;
-    this.noiseState = x >>> 0;
-    return (this.noiseState / 0xffffffff) * 2 - 1;
-  }
-
-  private resetFilters() {
-    this.dynFilter?.reset();
-    for (const filter of this.formantFilters) {
-      filter.reset();
-    }
-    this.lowpass.reset();
-    this.breathFilter?.reset();
-  }
+    private readonly set: SampleSet,
+  ) {}
 
   attack(time: number, frequency: number, end: number) {
-    this.transition = this.lastOutput;
-    if (this.lastOutput === 0) {
-      this.resetFilters();
-    }
-    this.start = time;
-    this.frequency = frequency;
-    this.end = end;
-    this.filterUpdateCounter = 0;
+    this.stop(time);
+    const sample = nearestSample(this.set, frequency);
+    this.notes.push({
+      sample,
+      position: 0,
+      step: frequency / sample.frequency,
+      start: time,
+      end,
+    });
   }
 
   stop(time: number) {
-    this.end = Math.min(this.end, time);
+    const note = this.notes.at(-1);
+    if (note) {
+      note.end = Math.min(note.end, time);
+    }
   }
 
-  sample(time: number): number {
-    if (this.volume === 0 || !this.frequency) {
-      this.lastOutput = 0;
-      return 0;
-    }
-
-    const tail = this.envelope.release;
-    if (time >= this.end + tail) {
-      this.lastOutput = 0;
-      return 0;
-    }
-
-    const age = Math.max(0, time - this.start);
-
-    let ampEnv: number;
-    if (time <= this.end) {
-      ampEnv = evalAdsr(age, this.envelope);
-    } else {
-      const levelAtEnd = evalAdsr(
-        Math.max(0, this.end - this.start),
-        this.envelope,
-      );
-      const fade = Math.max(0, 1 - (time - this.end) / tail);
-      ampEnv = levelAtEnd * fade * fade;
-    }
-
-    let vibMul = 1;
-    if (this.profile.vibrato) {
-      const vib = this.profile.vibrato[this.role];
-      const ramp =
-        vib.delaySec > 0
-          ? Math.min(1, Math.max(0, (age - vib.delaySec) / 0.25))
-          : 1;
-      if (ramp > 0) {
-        const cents =
-          vib.depthCents * ramp * Math.sin(2 * Math.PI * vib.rateHz * age);
-        vibMul = 2 ** (cents / 1200);
-      }
-    }
-
-    const harmonicDecayFactor =
-      this.profile.harmonicDecay > 0
-        ? Math.exp(-age * this.profile.harmonicDecay)
-        : 1;
-
+  sample(time: number) {
+    const { attack, release } = this.set;
     let sum = 0;
-    for (let v = 0; v < this.detuneRatios.length; v++) {
-      const voiceFreq = this.frequency * this.detuneRatios[v] * vibMul;
-      let phase = this.phases[v] + voiceFreq / sampleRate;
-      if (phase >= 1) {
-        phase -= Math.floor(phase);
+    let finished = false;
+    for (const note of this.notes) {
+      const { sample } = note;
+      const [data] = sample.channels;
+      const end = Math.max(note.end, note.start + attack);
+      if (time >= end + release * 7 || note.position >= data.length) {
+        finished = true;
+        continue;
       }
-      this.phases[v] = phase;
-
-      const theta = 2 * Math.PI * phase;
-      const s1 = Math.sin(theta);
-      const c1 = Math.cos(theta);
-      const twoCos = 2 * c1;
-      let sPrev2 = 0;
-      let sPrev1 = s1;
-      let voiceSum = this.partials[0] * s1;
-      let decay = harmonicDecayFactor;
-      for (let k = 1; k < this.partials.length; k++) {
-        if ((k + 1) * voiceFreq >= 18000) {
-          break;
-        }
-        const sCur = twoCos * sPrev1 - sPrev2;
-        sPrev2 = sPrev1;
-        sPrev1 = sCur;
-        voiceSum += this.partials[k] * decay * sCur;
-        decay *= harmonicDecayFactor;
-      }
-      sum += voiceSum;
-    }
-
-    if (this.profile.pcmTransient) {
-      const transient = this.profile.pcmTransient;
-      if (age < transient.decaySec * 5) {
-        sum +=
-          transient.level *
-          Math.exp(-age / transient.decaySec) *
-          Math.sin(
-            2 * Math.PI * this.frequency * transient.frequencyRatio * age,
-          );
+      const index = Math.floor(note.position);
+      const envelope =
+        Math.min(1, (time - note.start) / attack) *
+        (time > end ? Math.exp((end - time) / release) : 1);
+      sum +=
+        interpolate(sample, index, note.position - index) *
+        envelope *
+        sample.gain;
+      note.position += note.step;
+      if (sample.loop && note.position >= sample.loop.end) {
+        note.position -= sample.loop.end - sample.loop.start;
       }
     }
-
-    let signal = sum * this.oscScale;
-    if (this.dynFilter && this.profile.filterEnvelope) {
-      if (this.filterUpdateCounter <= 0) {
-        const fe = this.profile.filterEnvelope;
-        let fLevel: number;
-        if (time <= this.end) {
-          fLevel = evalAdsr(age, fe);
-        } else {
-          const atEnd = evalAdsr(Math.max(0, this.end - this.start), fe);
-          const fFade = Math.max(0, 1 - (time - this.end) / fe.release);
-          fLevel = atEnd * fFade;
-        }
-        this.dynFilter.configure(
-          fe.baseFrequencyHz * 2 ** (fe.octaves * fLevel),
-          fe.q,
-        );
-        this.filterUpdateCounter = 32;
-      }
-      this.filterUpdateCounter--;
-      signal = this.dynFilter.process(signal);
+    if (finished) {
+      this.notes = this.notes.filter(
+        (note) =>
+          time < Math.max(note.end, note.start + attack) + release * 7 &&
+          note.position < note.sample.channels[0].length,
+      );
     }
-
-    signal *= ampEnv;
-    for (let f = 0; f < this.formantFilters.length; f++) {
-      signal = this.formantFilters[f].process(signal);
-    }
-    signal = this.lowpass.process(signal);
-
-    let breathSample = 0;
-    if (this.profile.breathNoise && this.breathFilter) {
-      const breath = this.profile.breathNoise;
-      let bEnv: number;
-      if (time <= this.end) {
-        bEnv = evalAdsr(age, breath);
-      } else {
-        const atEnd = evalAdsr(Math.max(0, this.end - this.start), breath);
-        const bFade = Math.max(0, 1 - (time - this.end) / breath.release);
-        bEnv = atEnd * bFade * bFade;
-      }
-      const scale = this.role === 'ison' ? breath.level * 0.55 : breath.level;
-      breathSample = this.breathFilter.process(this.nextNoise()) * bEnv * scale;
-    }
-
-    const out =
-      this.volume * (signal + breathSample) * this.profile.pcmGain +
-      this.transition * Math.max(0, 1 - age / 0.008);
-    this.lastOutput = out;
-    return out;
+    return sum * this.volume;
   }
 }
 
-function createPcmVoice(
-  volume: number,
-  instrument: PlaybackInstrument,
-  role: VoiceRole,
-): PcmVoice {
-  if (instrument === DEFAULT_PLAYBACK_INSTRUMENT) {
-    return new Voice(volume);
-  }
-  return new InstrumentPcmVoice(volume, getInstrumentProfile(instrument), role);
+// Cubic interpolation between recorded samples, continuing across the loop.
+function interpolate(sample: InstrumentSample, index: number, t: number) {
+  const [data] = sample.channels;
+  const at = (i: number) =>
+    sample.loop && i >= sample.loop.end
+      ? data[i - sample.loop.end + sample.loop.start]
+      : (data[i] ?? 0);
+  const a = at(index - 1);
+  const b = at(index);
+  const c = at(index + 1);
+  const d = at(index + 2);
+  return (
+    b +
+    0.5 *
+      t *
+      (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)))
+  );
 }
 
 export function* renderSamples(
@@ -435,23 +187,20 @@ export function* renderSamples(
   ) {
     throw new RangeError('Invalid score timing');
   }
-  const instrument = normalizePlaybackInstrument(mix.instrument);
+  const set = mix.samples ?? null;
+  const createVoice = (volume: number): PcmVoice =>
+    set ? new SampledPcmVoice(volume, set) : new Voice(volume);
   const beats = getBeatTimes(events, 'absoluteTime');
-  const melody = createPcmVoice(gain(mix.volumeMelody), instrument, 'melody');
-  const ison = createPcmVoice(gain(mix.volumeIson), instrument, 'ison');
+  const melody = createVoice(gain(mix.volumeMelody));
+  const ison = createVoice(gain(mix.volumeIson));
   const click = new Voice(gain(mix.volumeMelody - 2), true);
   const beat = new Voice(gain(mix.volumeMelody - 12), true, true);
-  const tail =
-    instrument === DEFAULT_PLAYBACK_INSTRUMENT
-      ? release
-      : Math.max(
-          getInstrumentProfile(instrument).envelope.melody.release,
-          getInstrumentProfile(instrument).envelope.ison.release,
-        );
+  const tail = set ? set.release * 7 : release;
   const length = Math.ceil((end + tail) * sampleRate);
   let index = 0;
   let beatIndex = 0;
   let currentIson = 0;
+  let isonStart = 0;
   for (let offset = 0; offset < length; offset += blockSize) {
     const samples = new Int16Array(Math.min(blockSize, length - offset));
     for (let i = 0; i < samples.length; i++) {
@@ -471,9 +220,12 @@ export function* renderSamples(
             currentIson = 0;
           } else if (
             tracks.ison &&
-            (tracks.unison || tracks.ison !== currentIson)
+            (tracks.unison ||
+              tracks.ison !== currentIson ||
+              needsIsonRestrike(set, start - isonStart))
           ) {
             ison.attack(start, tracks.ison, end);
+            isonStart = start;
             currentIson = tracks.unison ? -1 : tracks.ison;
           }
         }

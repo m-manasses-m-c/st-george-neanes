@@ -1030,28 +1030,36 @@ it.each(['both', 'melody', 'ison'] as const)(
   },
 );
 
-it('uses the default Vou for legacy default preferences', () => {
-  const options = createPlaybackOptions({ frequencyDi: 196 });
-  expect(options.frequencyVou).toBe(440);
-  expect(options).not.toHaveProperty('frequencyDi');
-});
+it.each([{ frequencyDi: 196 }, { frequencyVou: 440 }])(
+  'follows the default Ni when saved preferences have a former default: %o',
+  (saved) => {
+    const options = createPlaybackOptions(saved);
+    expect(options.frequencyNi).toBe(220);
+    expect(options).not.toHaveProperty('frequencyDi');
+    expect(options).not.toHaveProperty('frequencyVou');
+  },
+);
 
-it('migrates custom Di preferences once and prefers explicit Vou', () => {
-  const options = createPlaybackOptions({
-    frequencyDi: 220,
-    diatonicIntervals: [10, 10, 10],
-  });
-  expect(options.frequencyVou).toBeCloseTo(220 / 2 ** (22 / 72), 10);
+it('converts custom Vou and Di preferences and prefers explicit Ni', () => {
+  const diatonicIntervals = [10, 10, 10];
   expect(
-    createPlaybackOptions({ frequencyDi: 220, frequencyVou: 432 }).frequencyVou,
-  ).toBe(432);
+    createPlaybackOptions({ frequencyDi: 220, diatonicIntervals }).frequencyNi,
+  ).toBeCloseTo(220 / 2 ** (42 / 72), 10);
+  expect(
+    createPlaybackOptions({ frequencyVou: 300, diatonicIntervals }).frequencyNi,
+  ).toBeCloseTo(300 / 2 ** (20 / 72), 10);
+  expect(
+    createPlaybackOptions({ frequencyVou: 300, frequencyNi: 230 }).frequencyNi,
+  ).toBe(230);
 });
 
-it('anchors the default Vou at 440 Hz and keeps the diatonic steps to Ga and Di', () => {
+it('anchors the default Ni at 220 Hz and keeps the diatonic steps to Di', () => {
   const events = new PlaybackService().computePlaybackSequence(
     [
-      getModeKey(1, Scale.Diatonic, ScaleNote.Vou),
+      getModeKey(8, Scale.Diatonic, ScaleNote.Ni),
       getNote(QuantitativeNeume.Ison),
+      getNote(QuantitativeNeume.Oligon),
+      getNote(QuantitativeNeume.Oligon),
       getNote(QuantitativeNeume.Oligon),
       getNote(QuantitativeNeume.Oligon),
     ],
@@ -1059,14 +1067,14 @@ it('anchors the default Vou at 440 Hz and keeps the diatonic steps to Ga and Di'
     true,
   );
   expect(events.map((e) => e.frequency)).toBeDeepCloseTo(
-    [440, 440 * 2 ** (8 / 72), 440 * 2 ** (20 / 72)],
+    [0, 12, 22, 30, 42].map((moria) => 220 * 2 ** (moria / 72)),
     8,
   );
 });
 
 function getDefaultWorkspaceOptions() {
   // Preserve the historic Di = 196 Hz fixtures.
-  return createPlaybackOptions({ frequencyVou: 196 / 2 ** (20 / 72) });
+  return createPlaybackOptions({ frequencyNi: 196 / 2 ** (42 / 72) });
 }
 
 function getModeKey(
