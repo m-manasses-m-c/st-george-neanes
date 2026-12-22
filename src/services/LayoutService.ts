@@ -8459,7 +8459,7 @@ export class LayoutService {
     }
   }
 
-  private static getRootSign(
+  public static getRootSign(
     currentScale: Scale,
     currentScaleNote: number,
     currentNote: number,

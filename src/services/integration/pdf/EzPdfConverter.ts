@@ -9,7 +9,7 @@ import {
 import type { ModeKeyTemplate } from '@/models/ModeKeys';
 import { modeKeyTemplates } from '@/models/ModeKeys';
 import { getSecondaryGorgonNeume } from '@/models/NeumeReplacements';
-import type { Neume } from '@/models/Neumes';
+import type { MeasureBar, Neume } from '@/models/Neumes';
 import {
   Accidental,
   Fthora,
@@ -159,6 +159,33 @@ function lookup(glyphName: string): NeumeInfo | null {
   return kind == null ? null : { kind, neume };
 }
 
+/** Puts a barline typed next to a note or martyria on that side of it. */
+function setMeasureBar(
+  element: NoteElement | MartyriaElement,
+  sign: Sign,
+  marks: Sign[],
+) {
+  for (const mark of marks) {
+    const name = mark.glyphs.find(
+      (glyph) => glyph.startsWith('barline') && !glyph.endsWith('Above'),
+    );
+
+    if (name == null) {
+      continue;
+    }
+
+    const bar = NeumeMappingService.getReverseMapping(
+      name as SbmuflGlyphName,
+    ) as MeasureBar;
+
+    if (centreX(mark) < centreX(sign)) {
+      element.measureBarLeft = bar;
+    } else {
+      element.measureBarRight = bar;
+    }
+  }
+}
+
 interface Syllable {
   text: string;
   x0: number;
@@ -177,12 +204,156 @@ interface Anchor {
 export interface PdfConversionResult {
   elements: ScoreElement[];
   noteCount: number;
-  /** EZ characters that are not in the font map, e.g. "EZ Psaltica 'q'". */
+  /** Characters that could not be mapped to notation signs. */
   unknownGlyphs: string[];
+  pageSetup?: {
+    melkiteRtl?: boolean;
+    neumeDefaultFontFamily?: string;
+  };
 }
 
 export function normalizeFontName(name: string) {
   return name.toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+
+/** Strips a PDF embedded font subset tag prefix such as "ABCDEF+" if present. */
+export function stripPdfFontSubsetPrefix(name: string) {
+  return name.trim().replace(/^[A-Za-z]{6}\+/, '');
+}
+
+/**
+ * Returns true when `fontName` refers to Goudy Initialen or one of its common
+ * embedded PDF variants (e.g. Goudy Initialen, GoudyInitialen, GoudyInitialenBT,
+ * GoudyInitialenStd, GoudyInitialenLT, GoudyInitials, PFGoudyInitials, with or
+ * without subset prefixes and style suffixes). Non-initial Goudy text faces
+ * such as Goudy Old Style or Goudy Stout return false.
+ */
+export function isGoudyInitialenFont(fontName: string) {
+  const key = normalizeFontName(stripPdfFontSubsetPrefix(fontName));
+  return (
+    key.includes('goudyinitial') ||
+    /^goudyinit(?:$|bt|lt|mt|ef|urw|std|pro|ot|com|gr|d|t|regular|normal|bold|italic|roman|medium)/.test(
+      key,
+    )
+  );
+}
+
+/** Returns true when `fontName` is a dedicated ornamental drop-cap typeface. */
+export function isDropCapFont(fontName: string) {
+  return isGoudyInitialenFont(fontName);
+}
+
+/**
+ * Normalizes a drop cap string read from a PDF. For Goudy Initialen (an
+ * all-caps ornamental initial font), decodes Windows symbol PUA code points
+ * (U+F020..U+F0FF) and uppercases lowercase letters so the initial renders as
+ * a capital letter even when a fallback drop cap font is used.
+ */
+export function normalizeDropCapContent(text: string, fontName: string) {
+  const goudy = isGoudyInitialenFont(fontName);
+  let decoded = '';
+  for (const ch of text) {
+    const cp = ch.codePointAt(0)!;
+    if (goudy && cp >= 0xf020 && cp <= 0xf0ff) {
+      decoded += String.fromCodePoint(cp - 0xf000);
+    } else {
+      decoded += ch;
+    }
+  }
+  decoded = decoded.replace(/\0/g, '').normalize('NFC').trim();
+  return goudy ? decoded.toUpperCase() : decoded;
+}
+
+function isDropCapChar(char: TextChar, neumeSize: number) {
+  if (normalizeDropCapContent(char.c, char.font) === '') {
+    return false;
+  }
+  return (
+    isDropCapFont(char.font) ||
+    (Number.isFinite(neumeSize) && neumeSize > 0 && char.size > neumeSize * 2)
+  );
+}
+
+interface DropCapRun {
+  content: string;
+  x0: number;
+  x1: number;
+  y: number;
+  size: number;
+}
+
+function groupDropCapRuns(chars: TextChar[], neumeSize: number): DropCapRun[] {
+  const normalized = chars
+    .map((char) => ({
+      char,
+      content: normalizeDropCapContent(char.c, char.font),
+    }))
+    .filter((item) => item.content !== '')
+    .sort((a, b) => a.char.y - b.char.y || a.char.x0 - b.char.x0);
+
+  if (normalized.length === 0) {
+    return [];
+  }
+
+  // Cluster by baseline y first, then sort each cluster strictly by x0 so we
+  // never rely on a non-transitive comparator.
+  const rows: { y: number; items: typeof normalized }[] = [];
+  for (const item of normalized) {
+    const lastRow = rows[rows.length - 1];
+    const tol = Math.max(item.char.size, neumeSize || 16) * 0.35;
+    if (lastRow == null || item.char.y - lastRow.y > tol) {
+      rows.push({ y: item.char.y, items: [item] });
+    } else {
+      lastRow.items.push(item);
+    }
+  }
+
+  const runs: DropCapRun[] = [];
+  for (const row of rows) {
+    row.items.sort((a, b) => a.char.x0 - b.char.x0);
+    let current: DropCapRun | null = null;
+    for (const { char, content } of row.items) {
+      const maxSize = Math.max(current?.size ?? 0, char.size, neumeSize || 16);
+      // Ignore synthetic-bold overprints of the same glyph at nearly the same x.
+      if (
+        current != null &&
+        content === current.content &&
+        Math.abs(char.x0 - current.x0) <= maxSize * 0.15
+      ) {
+        current.x1 = Math.max(current.x1, char.x1);
+        continue;
+      }
+      const canMerge =
+        current != null &&
+        current.content.length + content.length <= 3 &&
+        char.x0 - current.x1 <= maxSize * 0.35;
+      if (canMerge && current != null) {
+        current.content += content;
+        current.x1 = Math.max(current.x1, char.x1);
+        current.size = Math.max(current.size, char.size);
+      } else {
+        current = {
+          content,
+          x0: char.x0,
+          x1: char.x1,
+          y: char.y,
+          size: char.size,
+        };
+        runs.push(current);
+      }
+    }
+  }
+
+  return runs;
+}
+
+function createDropCapElement(content: string): DropCapElement {
+  // Keep fontFamily null so imported drop caps inherit the document's Drop Cap
+  // paragraph style (which uses bundled fonts on desktop, web, and mobile)
+  // rather than locking a missing local font override.
+  const dropCap = new DropCapElement();
+  dropCap.content = content;
+  return dropCap;
 }
 
 function isNeumeFont(key: string) {
@@ -585,6 +756,12 @@ export class EzPdfConverter {
           .map((g) => g.size),
       );
 
+      for (const char of text) {
+        if (isDropCapChar(char, neumeSize)) {
+          char.isDropCap = true;
+        }
+      }
+
       return { signs, text, neumeSize };
     });
     const lesson = convertLesson(
@@ -594,6 +771,10 @@ export class EzPdfConverter {
         settleMartyriaOctaves(unit);
         return chooseModeKey(unit, []);
       },
+      (dropCapChars) =>
+        groupDropCapRuns(dropCapChars, 16).map((run) =>
+          createDropCapElement(run.content),
+        ),
     );
     if (lesson) {
       return {
@@ -616,15 +797,6 @@ export class EzPdfConverter {
             .filter((s) => Math.abs(s.baseline - heading) <= neumeSize * 0.15)
             .flatMap((s) => s.glyphs),
         );
-      }
-
-      // A very large letter in a text font is a drop cap.
-      for (const char of text) {
-        if (char.size > neumeSize * 2 && char.c.trim() !== '') {
-          const dropCap = new DropCapElement();
-          dropCap.content = char.c;
-          elements.push(dropCap);
-        }
       }
 
       elements.push(...this.convertPage(signs, text, neumeSize));
@@ -686,7 +858,11 @@ export class EzPdfConverter {
       }
     }
 
-    const lyricChars = text.filter((t) => t.size <= neumeSize * 2);
+    const lyricChars = text.filter(
+      (t) => !t.isDropCap && !isDropCapFont(t.font) && t.size <= neumeSize * 2,
+    );
+
+    const musicLines: { baseline: number; anchors: Anchor[] }[] = [];
 
     baselines.forEach((baseline, lineIndex) => {
       const nextBaseline = baselines[lineIndex + 1] ?? Infinity;
@@ -738,8 +914,70 @@ export class EzPdfConverter {
         );
       }
 
-      for (const anchor of anchors) {
+      musicLines.push({ baseline, anchors });
+    });
+
+    const dropCapRuns = groupDropCapRuns(
+      text.filter((t) => t.isDropCap),
+      neumeSize,
+    );
+    const dropCapsByLine = new Map<number, DropCapRun[]>();
+
+    for (const dc of dropCapRuns) {
+      let lineIndex = -1;
+      if (musicLines.length > 0) {
+        const top = dc.y - dc.size * 0.85;
+        const bottom = dc.y;
+        lineIndex = musicLines.findIndex(
+          (line) =>
+            top <= line.baseline + neumeSize * 0.35 &&
+            bottom >= line.baseline - neumeSize,
+        );
+        if (lineIndex === -1) {
+          lineIndex = 0;
+          let bestDist = Math.abs(musicLines[0].baseline - dc.y);
+          for (let i = 1; i < musicLines.length; i++) {
+            const dist = Math.abs(musicLines[i].baseline - dc.y);
+            if (dist < bestDist) {
+              bestDist = dist;
+              lineIndex = i;
+            }
+          }
+        }
+      }
+
+      const list = dropCapsByLine.get(lineIndex);
+      if (list != null) {
+        list.push(dc);
+      } else {
+        dropCapsByLine.set(lineIndex, [dc]);
+      }
+    }
+
+    for (const dc of dropCapsByLine.get(-1) ?? []) {
+      elements.push(createDropCapElement(dc.content));
+    }
+
+    musicLines.forEach((line, lineIndex) => {
+      const lineDropCaps = (dropCapsByLine.get(lineIndex) ?? []).sort(
+        (a, b) => a.x0 - b.x0,
+      );
+      let dcIndex = 0;
+
+      for (const anchor of line.anchors) {
+        while (
+          dcIndex < lineDropCaps.length &&
+          lineDropCaps[dcIndex].x0 <= anchor.sign.x0
+        ) {
+          elements.push(createDropCapElement(lineDropCaps[dcIndex].content));
+          dcIndex++;
+        }
         elements.push(...this.buildElements(anchor));
+      }
+
+      while (dcIndex < lineDropCaps.length) {
+        elements.push(createDropCapElement(lineDropCaps[dcIndex].content));
+        dcIndex++;
       }
     });
 
@@ -946,6 +1184,7 @@ export class EzPdfConverter {
       martyria.note = getNoteFromValue(value - 7) ?? martyria.note;
     }
 
+    setMeasureBar(martyria, anchor.sign, anchor.marks);
     return martyria;
   }
 
@@ -1007,6 +1246,7 @@ export class EzPdfConverter {
       }
     }
 
+    setMeasureBar(note, sign, marks);
     note.lyrics = lyrics;
     elements.push(note);
     return elements;

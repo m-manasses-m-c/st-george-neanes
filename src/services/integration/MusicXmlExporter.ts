@@ -21,6 +21,7 @@ import type {
   AnalysisNode,
   FthoraNode,
   IsonNode,
+  MartyriaNode,
   ModeKeyNode,
   NoteAtomNode,
   RestNode,
@@ -476,6 +477,23 @@ export class MusicXmlExporter {
             this.finalizeMeasure(currentMeasure);
             currentMeasure = new MusicXmlMeasure(measureNumber++);
             measures.push(currentMeasure);
+          }
+
+          // Apply a manual martyria's scale before any fthoras on the same
+          // martyria so starting martyriae without a mode key set the scale.
+          const martyriaNode = nodeGroup.find(
+            (x): x is MartyriaNode => x.nodeType === NodeType.MartyriaNode,
+          );
+          if (martyriaNode != null) {
+            workspace.lastAlteration = 0;
+            workspace.lastAlterationNote = ScaleNote.Pa;
+            workspace.transpositionSemitones = 0;
+            workspace.pitch = new MusicXmlPitch('G', 4);
+            workspace.physicalNote = ScaleNote.Thi;
+            workspace.scale = this.getPlaybackScale(
+              martyriaNode.scale,
+              workspace,
+            );
           }
 
           // Handle fthoras in analysis order so an attached quantitative

@@ -121,11 +121,6 @@
               t(($) => $.toolbar.library.newScore, { ns: 'toolbar' })
             }}
           </Button>
-          <Button variant="outline" @click="newRuleset">
-            <PhEquals />{{
-              t(($) => $.toolbar.interpretation.newFile, { ns: 'toolbar' })
-            }}
-          </Button>
           <Button variant="outline" @click="promptNewFolder">
             <PhFolderPlus />{{
               t(($) => $.toolbar.library.newFolder, { ns: 'toolbar' })
@@ -246,8 +241,7 @@
           @dragstart="onItemDragStart($event, 'document', doc.id)"
         >
           <button type="button" class="item-main" @click="openDocument(doc)">
-            <PhEquals v-if="doc.isRuleset" class="item-icon score" />
-            <PhMusicNotesSimple v-else class="item-icon score" />
+            <PhMusicNotesSimple class="item-icon score" />
             <span class="item-text">
               <span class="item-name">{{ doc.name }}</span>
               <span class="item-meta">{{ itemMeta(doc) }}</span>
@@ -276,11 +270,6 @@
         <DropdownMenuItem :class="menuItemClass" @select="newScore">
           <PhMusicNotesSimple />{{
             t(($) => $.toolbar.library.newScore, { ns: 'toolbar' })
-          }}
-        </DropdownMenuItem>
-        <DropdownMenuItem :class="menuItemClass" @select="newRuleset">
-          <PhEquals />{{
-            t(($) => $.toolbar.interpretation.newFile, { ns: 'toolbar' })
           }}
         </DropdownMenuItem>
         <DropdownMenuItem :class="menuItemClass" @select="promptNewFolder">
@@ -439,7 +428,6 @@ import {
   PhCaretRight,
   PhCopy,
   PhDownloadSimple,
-  PhEquals,
   PhExport,
   PhFolderPlus,
   PhFolderSimple,
@@ -691,21 +679,6 @@ const nameDialog = reactive({
   submit: null as ((name: string) => Promise<void>) | null,
 });
 
-function newRuleset() {
-  Object.assign(nameDialog, {
-    open: true,
-    title: t(($) => $.toolbar.interpretation.newFile, { ns: 'toolbar' }),
-    confirm: t(($) => $.toolbar.library.create, { ns: 'toolbar' }),
-    value: t(($) => $.toolbar.interpretation.file, { ns: 'toolbar' }),
-    submit: (rulesetName: string) => {
-      EventBus.$emit(LibraryEvents.New, {
-        folderId: currentFolderId.value,
-        rulesetName,
-      });
-    },
-  });
-}
-
 function promptNewFolder() {
   Object.assign(nameDialog, {
     open: true,
@@ -934,6 +907,13 @@ async function scoreDataFromFile(file: File) {
       );
     }
     const score = new Score();
+    if (result.pageSetup?.melkiteRtl != null) {
+      score.pageSetup.melkiteRtl = result.pageSetup.melkiteRtl;
+    }
+    if (result.pageSetup?.neumeDefaultFontFamily != null) {
+      score.pageSetup.neumeDefaultFontFamily =
+        result.pageSetup.neumeDefaultFontFamily;
+    }
     score.staff.elements.unshift(...result.elements);
     return {
       data: JSON.stringify(SaveService.SaveScoreToJson(score)),
@@ -952,7 +932,8 @@ async function importFiles(files: File[]) {
     return;
   }
   const folderId = searching.value ? null : currentFolderId.value;
-  const added: string[] = [];
+  const addedScores: string[] = [];
+  const addedRulesets: string[] = [];
   for (const file of scoreFiles) {
     const toastId = toast.loading(
       t(($) => $.toolbar.library.importing, { ns: 'toolbar', name: file.name }),
@@ -961,11 +942,15 @@ async function importFiles(files: File[]) {
       const { data, isRuleset } = await scoreDataFromFile(file);
       const doc = await createDocument(
         documentNameFromFile(file.name) || file.name,
-        folderId,
+        isRuleset ? null : folderId,
         data,
         isRuleset,
       );
-      added.push(doc.name);
+      if (isRuleset) {
+        addedRulesets.push(doc.name);
+      } else {
+        addedScores.push(doc.name);
+      }
       toast.dismiss(toastId);
     } catch (error) {
       console.error(error);
@@ -981,11 +966,22 @@ async function importFiles(files: File[]) {
       );
     }
   }
-  if (added.length > 0) {
+  if (addedScores.length > 0) {
     toast.success(
       t(($) => $.toolbar.library.imported, { ns: 'toolbar' }),
       {
-        description: added.join(', '),
+        description: addedScores.join(', '),
+      },
+    );
+  }
+  if (addedRulesets.length > 0) {
+    toast.success(
+      t(($) => $.toolbar.interpretation.imported, { ns: 'toolbar' }),
+      {
+        description: t(($) => $.toolbar.interpretation.importedInPane, {
+          ns: 'toolbar',
+          names: addedRulesets.join(', '),
+        }),
       },
     );
   }

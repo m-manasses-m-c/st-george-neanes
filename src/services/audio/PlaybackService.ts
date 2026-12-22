@@ -12,15 +12,31 @@ import type {
   AnalysisNode,
   FthoraNode,
   IsonNode,
+  MartyriaNode,
   ModeKeyNode,
   NoteAtomNode,
   RestNode,
   TempoNode,
 } from './AnalysisService';
 import { AnalysisService, NodeType } from './AnalysisService';
+import {
+  DEFAULT_PLAYBACK_INSTRUMENT,
+  isPlaybackInstrument,
+  normalizePlaybackInstrument,
+  PLAYBACK_INSTRUMENTS,
+  type PlaybackInstrument,
+} from './Instruments';
 import { applyInterpretation, type InterpretationRule } from './Interpretation';
 import { getPracticeUnits } from './Practice';
 import { defaultFrequencyVou, diFromVou, readFrequencyVou } from './tuning';
+
+export {
+  DEFAULT_PLAYBACK_INSTRUMENT,
+  isPlaybackInstrument,
+  normalizePlaybackInstrument,
+  PLAYBACK_INSTRUMENTS,
+  type PlaybackInstrument,
+};
 
 export interface PlaybackSequenceEvent {
   frequency?: number;
@@ -87,6 +103,7 @@ export function selectTracks(event: PlaybackSequenceEvent, mode: PlaybackMode) {
 
 export interface PlaybackOptions {
   mode: PlaybackMode;
+  instrument: PlaybackInstrument;
   useLegetos: boolean;
   useDefaultAttractionZo: boolean;
 
@@ -151,6 +168,7 @@ export function createPlaybackOptions({
       [Accidental.Sharp_8_Left]: 8,
     },
     ...saved,
+    instrument: normalizePlaybackInstrument(saved.instrument),
     frequencyVou:
       readFrequencyVou({ ...saved, frequencyDi }) ?? defaultFrequencyVou,
   };
@@ -345,6 +363,8 @@ export class PlaybackService {
         this.handleRest(node as RestNode, workspace);
       } else if (node.nodeType === NodeType.ModeKeyNode) {
         this.handleModeKey(node as ModeKeyNode, workspace);
+      } else if (node.nodeType === NodeType.MartyriaNode) {
+        this.handleMartyria(node as MartyriaNode, workspace);
       } else if (node.nodeType === NodeType.FthoraNode) {
         this.handleFthora(node as FthoraNode, workspace);
       } else if (node.nodeType === NodeType.IsonNode) {
@@ -797,61 +817,95 @@ export class PlaybackService {
     workspace.transpositionMoria = 0;
 
     if (!modeKeyNode.skipScaleChange) {
-      workspace.scale = this.getPlaybackScale(modeKeyNode.scale, workspace);
+      this.applyScaleAndPitch(
+        modeKeyNode.scale,
+        modeKeyNode.physicalNote,
+        modeKeyNode.virtualNote,
+        workspace,
+      );
+    }
+  }
 
-      // Reset back to DI
-      workspace.physicalNote = ScaleNote.Thi;
-      workspace.virtualNote = ScaleNote.Thi;
-      workspace.frequency = diFromVou(
-        workspace.options.frequencyVou,
-        workspace.options.diatonicIntervals,
+  handleMartyria(
+    martyriaNode: Readonly<MartyriaNode>,
+    workspace: PlaybackWorkspace,
+  ) {
+    if (workspace.loggingEnabled) {
+      console.groupCollapsed('PlaybackService', 'martyria');
+      console.log('physicalNote', martyriaNode.physicalNote);
+      console.log('virtualNote', martyriaNode.virtualNote);
+      console.log('scale', martyriaNode.scale);
+      console.groupEnd();
+    }
+
+    workspace.lastAlterationMoria = 0;
+    workspace.lastAlterationNote = ScaleNote.Pa;
+    workspace.transpositionMoria = 0;
+
+    this.applyScaleAndPitch(
+      martyriaNode.scale,
+      martyriaNode.physicalNote,
+      martyriaNode.virtualNote,
+      workspace,
+    );
+  }
+
+  private applyScaleAndPitch(
+    scale: Scale,
+    physicalNote: ScaleNote,
+    virtualNote: ScaleNote,
+    workspace: PlaybackWorkspace,
+  ) {
+    workspace.scale = this.getPlaybackScale(scale, workspace);
+
+    // Reset back to DI
+    workspace.physicalNote = ScaleNote.Thi;
+    workspace.virtualNote = ScaleNote.Thi;
+    workspace.frequency = diFromVou(
+      workspace.options.frequencyVou,
+      workspace.options.diatonicIntervals,
+    );
+
+    // If the scale is Spathi, reset to KE or GA
+    if (workspace.scale.name === PlaybackScaleName.SpathiKe) {
+      workspace.physicalNote = ScaleNote.Ke;
+      workspace.virtualNote = ScaleNote.Ke;
+
+      const intervalIndex = this.diatonicScale.scaleNoteMap.get(ScaleNote.Thi)!;
+
+      const distance =
+        getScaleNoteValue(ScaleNote.Ke) - getScaleNoteValue(ScaleNote.Thi);
+
+      const moria = this.moriaBetweenNotes(
+        intervalIndex,
+        this.diatonicScale.intervals,
+        distance,
       );
 
-      // If the scale is Spathi, reset to KE or GA
-      if (workspace.scale.name === PlaybackScaleName.SpathiKe) {
-        workspace.physicalNote = ScaleNote.Ke;
-        workspace.virtualNote = ScaleNote.Ke;
+      workspace.frequency = this.changeFrequency(workspace.frequency, moria);
+    } else if (workspace.scale.name === PlaybackScaleName.SpathiGa) {
+      workspace.physicalNote = ScaleNote.Ga;
+      workspace.virtualNote = ScaleNote.Ga;
 
-        const intervalIndex = this.diatonicScale.scaleNoteMap.get(
-          ScaleNote.Thi,
-        )!;
+      const intervalIndex = this.diatonicScale.scaleNoteMap.get(ScaleNote.Thi)!;
 
-        const distance =
-          getScaleNoteValue(ScaleNote.Ke) - getScaleNoteValue(ScaleNote.Thi);
+      const distance =
+        getScaleNoteValue(ScaleNote.Ga) - getScaleNoteValue(ScaleNote.Thi);
 
-        const moria = this.moriaBetweenNotes(
-          intervalIndex,
-          this.diatonicScale.intervals,
-          distance,
-        );
+      const moria = this.moriaBetweenNotes(
+        intervalIndex,
+        this.diatonicScale.intervals,
+        distance,
+      );
 
-        workspace.frequency = this.changeFrequency(workspace.frequency, moria);
-      } else if (workspace.scale.name === PlaybackScaleName.SpathiGa) {
-        workspace.physicalNote = ScaleNote.Ga;
-        workspace.virtualNote = ScaleNote.Ga;
-
-        const intervalIndex = this.diatonicScale.scaleNoteMap.get(
-          ScaleNote.Thi,
-        )!;
-
-        const distance =
-          getScaleNoteValue(ScaleNote.Ga) - getScaleNoteValue(ScaleNote.Thi);
-
-        const moria = this.moriaBetweenNotes(
-          intervalIndex,
-          this.diatonicScale.intervals,
-          distance,
-        );
-
-        workspace.frequency = this.changeFrequency(workspace.frequency, moria);
-      }
-
-      // Move to the mode's starting note
-      workspace.frequency = this.moveTo(modeKeyNode.physicalNote, workspace);
-
-      workspace.physicalNote = modeKeyNode.physicalNote;
-      workspace.virtualNote = modeKeyNode.virtualNote;
+      workspace.frequency = this.changeFrequency(workspace.frequency, moria);
     }
+
+    // Move to the starting note
+    workspace.frequency = this.moveTo(physicalNote, workspace);
+
+    workspace.physicalNote = physicalNote;
+    workspace.virtualNote = virtualNote;
   }
 
   handleFthora(fthoraNode: Readonly<FthoraNode>, workspace: PlaybackWorkspace) {

@@ -677,7 +677,7 @@ function phoneHome() {
     return;
   }
   const height = getHeight();
-  if (height != null && Math.abs(props.element.height - height) > 0.001) {
+  if (height != null && Math.abs(layout.value.height - height) > 0.001) {
     emit('update:height', height);
   }
 }
@@ -752,7 +752,7 @@ function observeBlockHeight() {
 
       if (
         resizedHeight != null &&
-        Math.abs(props.element.height - resizedHeight) > 0.001
+        Math.abs(layout.value.height - resizedHeight) > 0.001
       ) {
         if (props.recalc) {
           debouncedPhoneHome();
@@ -929,7 +929,7 @@ function getPendingUpdates() {
     !hasStaleContent &&
     height != null &&
     !props.element.inline &&
-    Math.abs(props.element.height - height) > 0.001
+    Math.abs(layout.value.height - height) > 0.001
   ) {
     updates.height = height;
     updated = true;

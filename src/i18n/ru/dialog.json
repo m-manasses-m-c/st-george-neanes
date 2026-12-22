@@ -274,6 +274,16 @@
     "footnoteAsterisks": "*, **, ***, …"
   },
   "playbackSettings": {
+    "instrument": "Инструмент",
+    "instruments": {
+      "default": "Синтезатор",
+      "choir": "Хор",
+      "piano": "Фортепиано",
+      "organ": "Орган",
+      "strings": "Струнные",
+      "plucked": "Щипковые струнные",
+      "flute": "Флейта"
+    },
     "selectRange": "Выбрать диапазон",
     "tapLastNote": "Коснитесь последней ноты",
     "playExercise": "Воспроизвести упражнение",

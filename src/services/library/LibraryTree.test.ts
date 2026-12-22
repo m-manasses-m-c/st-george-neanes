@@ -12,6 +12,7 @@ import {
   folderListing,
   folderPath,
   folderTree,
+  listRulesets,
   searchLibrary,
   uniqueName,
 } from './LibraryTree';
@@ -30,8 +31,9 @@ function doc(
   folderId: string | null,
   name = id,
   updatedAt = 0,
+  isRuleset = false,
 ): LibraryDocument {
-  return { id, name, folderId, createdAt: 0, updatedAt, size: 0 };
+  return { id, name, folderId, createdAt: 0, updatedAt, size: 0, isRuleset };
 }
 
 // Library
@@ -127,5 +129,78 @@ describe('LibraryTree', () => {
       ['vespers', 0],
       ['psalms', 1],
     ]);
+  });
+
+  describe('hiding interpretation rulesets from the homepage', () => {
+    const mixed: LibraryContents = {
+      folders: [
+        folder('vespers', null, 'Vespers'),
+        folder('psalms', 'vespers', 'Psalms'),
+        folder('rulesOnlyFolder', null, 'Empty Folder'),
+      ],
+      documents: [
+        doc('score-root', null, 'Root Score', 10, false),
+        doc('rule-root', null, 'Patriarchal Rules', 20, true),
+        doc('score-psalms', 'psalms', 'Psalm 103', 5, false),
+        doc('rule-psalms', 'psalms', 'Psalms Rules', 30, true),
+        doc('rule-empty-folder', 'rulesOnlyFolder', 'Hidden Rules', 15, true),
+      ],
+    };
+
+    it('excludes rulesets from homepage folder listings at root and in subfolders', () => {
+      const rootByName = folderListing(mixed, null, 'name');
+      expect(rootByName.documents.map((d) => d.id)).toEqual(['score-root']);
+
+      const rootByUpdated = folderListing(mixed, null, 'updated');
+      expect(rootByUpdated.documents.map((d) => d.id)).toEqual(['score-root']);
+
+      const psalms = folderListing(mixed, 'psalms', 'name');
+      expect(psalms.documents.map((d) => d.id)).toEqual(['score-psalms']);
+    });
+
+    it('treats a library or folder containing only rulesets as empty on the homepage', () => {
+      const rulesetsOnly: LibraryContents = {
+        folders: [],
+        documents: [
+          doc('r1', null, 'Mount Athos', 10, true),
+          doc('r2', null, 'Constantinople', 20, true),
+        ],
+      };
+      const root = folderListing(rulesetsOnly, null, 'updated');
+      expect(root.folders).toEqual([]);
+      expect(root.documents).toEqual([]);
+
+      const hiddenFolder = folderListing(mixed, 'rulesOnlyFolder', 'name');
+      expect(hiddenFolder.folders).toEqual([]);
+      expect(hiddenFolder.documents).toEqual([]);
+    });
+
+    it('excludes rulesets from homepage search results even when names match', () => {
+      const ruleSearch = searchLibrary(mixed, 'Rules', 'name');
+      expect(ruleSearch.documents).toEqual([]);
+
+      const psalmSearch = searchLibrary(mixed, 'Psalm', 'name');
+      expect(psalmSearch.folders.map((f) => f.id)).toEqual(['psalms']);
+      expect(psalmSearch.documents.map((d) => d.id)).toEqual(['score-psalms']);
+    });
+
+    it('excludes rulesets from folderContents counts and folder deletion targets', () => {
+      const vespers = folderContents(mixed, 'vespers');
+      expect([...vespers.folderIds].sort()).toEqual(['psalms', 'vespers']);
+      expect(vespers.documentIds).toEqual(['score-psalms']);
+
+      const emptyFolder = folderContents(mixed, 'rulesOnlyFolder');
+      expect([...emptyFolder.folderIds]).toEqual(['rulesOnlyFolder']);
+      expect(emptyFolder.documentIds).toEqual([]);
+    });
+
+    it('lists all rulesets sorted by name separately from scores', () => {
+      expect(listRulesets(mixed).map((d) => d.id)).toEqual([
+        'rule-empty-folder',
+        'rule-root',
+        'rule-psalms',
+      ]);
+      expect(listRulesets(library)).toEqual([]);
+    });
   });
 });

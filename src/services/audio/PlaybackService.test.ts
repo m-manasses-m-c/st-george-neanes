@@ -1629,3 +1629,97 @@ describe('time signs', () => {
     expect(beats([element, note()])).toEqual([expected, 1]);
   });
 });
+
+describe('PlaybackService starting martyria without a mode key', () => {
+  it.each([
+    {
+      label: 'Diatonic starting on Vou',
+      note: Note.Vou,
+      scale: Scale.Diatonic,
+      expectedScaleNote: ScaleNote.Vou,
+    },
+    {
+      label: 'Soft Chromatic starting on Di',
+      note: Note.Thi,
+      scale: Scale.SoftChromatic,
+      expectedScaleNote: ScaleNote.Thi,
+    },
+    {
+      label: 'Hard Chromatic starting on Pa',
+      note: Note.Pa,
+      scale: Scale.HardChromatic,
+      expectedScaleNote: ScaleNote.Pa,
+    },
+    {
+      label: 'Zygos starting on Di',
+      note: Note.Thi,
+      scale: Scale.Zygos,
+      expectedScaleNote: ScaleNote.Thi,
+    },
+  ])(
+    'plays the same frequencies as an equivalent mode key for $label',
+    ({ note: startNote, scale, expectedScaleNote }) => {
+      const service = new PlaybackService();
+      const options = createPlaybackOptions();
+      const melody = () => [
+        getNote(QuantitativeNeume.Ison),
+        getNote(QuantitativeNeume.Oligon),
+        getNote(QuantitativeNeume.Oligon),
+        getNote(QuantitativeNeume.Oligon),
+      ];
+
+      const viaMartyria: ScoreElement[] = [
+        getMartyria({ auto: false, note: startNote, scale }),
+        ...melody(),
+      ];
+      viaMartyria.forEach((e, i) => (e.index = i));
+
+      const viaModeKey: ScoreElement[] = [
+        getModeKey(1, scale, expectedScaleNote),
+        ...melody(),
+      ];
+      viaModeKey.forEach((e, i) => (e.index = i));
+
+      const martyriaEvents = service.computePlaybackSequence(
+        viaMartyria,
+        options,
+        false,
+      );
+      const modeKeyEvents = service.computePlaybackSequence(
+        viaModeKey,
+        options,
+        false,
+      );
+
+      expect(martyriaEvents.map((e) => e.frequency)).toBeDeepCloseTo(
+        modeKeyEvents.map((e) => e.frequency),
+        4,
+      );
+    },
+  );
+});
+
+describe('createPlaybackOptions instrument defaults', () => {
+  it('defaults to default instrument when omitted or invalid', () => {
+    expect(createPlaybackOptions().instrument).toBe('default');
+    expect(
+      createPlaybackOptions({
+        instrument: undefined,
+      }).instrument,
+    ).toBe('default');
+    expect(
+      createPlaybackOptions({
+        instrument: 'legacy-unknown' as unknown as 'default',
+      }).instrument,
+    ).toBe('default');
+  });
+
+  it('preserves valid instrument selections', () => {
+    expect(createPlaybackOptions({ instrument: 'choir' }).instrument).toBe(
+      'choir',
+    );
+    expect(createPlaybackOptions({ instrument: 'flute' }).instrument).toBe(
+      'flute',
+    );
+  });
+});

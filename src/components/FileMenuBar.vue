@@ -84,6 +84,10 @@
                 <PhFileAudio />
                 {{ $t(($) => $.toolbar.mp3.export, { ns: 'toolbar' }) }}
               </MenubarItem>
+              <MenubarItem @select="$emit('export-mp4')">
+                <PhFileVideo />
+                {{ $t(($) => $.toolbar.mp4.export, { ns: 'toolbar' }) }}
+              </MenubarItem>
               <MenubarItem @select="onClickExportAsPdf">
                 <PhFilePdf />
                 {{ $t(($) => $.menu.file.exportAsPdf, { ns: 'menu' }) }}
@@ -469,6 +473,7 @@ import {
   PhFilePdf,
   PhFilePlus,
   PhFileText,
+  PhFileVideo,
   PhFloppyDisk,
   PhFloppyDiskBack,
   PhFolderOpen,
@@ -553,7 +558,7 @@ const props = defineProps<{
 const fileSelector = useTemplateRef<HTMLInputElement>('file');
 const imageFileSelector = useTemplateRef<HTMLInputElement>('imagefile');
 const ocrFileSelector = useTemplateRef<HTMLInputElement>('ocrfile');
-defineEmits(['import-pdf', 'export-mp3']);
+defineEmits(['import-pdf', 'export-mp3', 'export-mp4']);
 const recentFilesService = new BrowserRecentFilesService();
 const { t } = useTranslation();
 

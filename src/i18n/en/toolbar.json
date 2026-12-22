@@ -183,7 +183,19 @@
     "empty": "There are no notes to export.",
     "failed": "MP3 export failed."
   },
+  "mp4": {
+    "export": "Export score video as MP4",
+    "rendering": "Creating MP4… {{percent}}%",
+    "failed": "MP4 export failed."
+  },
   "interpretation": {
+    "exported": "Rules exported",
+    "exportFailed": "The rules could not be exported.",
+    "imported": "Rules imported",
+    "importedInPane": "Find them in the Interpretation pane: {{names}}",
+    "renameFile": "Rename ruleset",
+    "deleteFile": "Delete ruleset",
+    "deleteFileConfirm": "Scores that use this ruleset will play the written notes. This cannot be undone.",
     "copyActive": "Copy active rules to a new file",
     "newFile": "New ruleset",
     "file": "Interpretation ruleset",
@@ -251,7 +263,8 @@
     "lineBreak": "Line break",
     "pageBreak": "Page break",
     "delete": "Delete",
-    "close": "Close"
+    "close": "Close",
+    "reflow": "Fit lines to screen"
   },
   "library": {
     "library": "Library",

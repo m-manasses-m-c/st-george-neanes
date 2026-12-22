@@ -205,6 +205,7 @@
     v-for="(line, lineIndex) in page.allLines"
     :key="`line-${pageIndex}-${lineIndex}`"
     class="line"
+    :class="{ 'score-drag-selecting': interaction?.isDragSelecting }"
     :data-footnote-id="line.footnoteId"
   >
     <div
@@ -212,6 +213,11 @@
       :id="element.id === null ? undefined : `element-${element.id}`"
       :key="`element-${workspaceId}-${element.id}-${element.keyHelper}`"
       class="element-box"
+      :data-score-element-index="printMode ? undefined : element.index"
+      :data-score-element-type="printMode ? undefined : element.elementType"
+      :data-score-staff-id="printMode ? undefined : (line.footnoteId ?? '')"
+      :data-score-page-index="printMode ? undefined : pageIndex"
+      :data-score-line-index="printMode ? undefined : lineIndex"
       :style="getElementStyle(element)"
       @contextmenu="emit('onScoreElementContextMenu', element)"
     >
@@ -483,6 +489,7 @@
         <TextBox
           :ref="setTemplateRef(`element-${getElementKey(element)}`)"
           :element="element as TextBoxElement"
+          :layout-height="boxHeight?.(element as TextBoxElement)"
           :edit-mode="
             !printMode && !(score.isRuleset && isRuleSeparator(element))
           "
@@ -549,6 +556,7 @@
             },
           ]"
           @select-single="emit('selectElement', element)"
+          @select-range="emit('setSelectionRange', element)"
           @dblclick="emit('openModeKeyDialog')"
         />
       </template>
@@ -776,6 +784,8 @@ const props = withDefaults(
     zoom?: number;
     printMode?: boolean;
     settledTextBoxes?: boolean;
+    // Heights for a view that wraps text differently from the printed page.
+    boxHeight?: (element: MeasuredTextBox) => number | undefined;
     measurementBoxes?: ReadonlySet<MeasuredTextBox>;
     interaction?: ScorePageInteraction;
     overlays?: ScoreOverlaySettings;
@@ -783,6 +793,7 @@ const props = withDefaults(
   {
     zoom: 1,
     printMode: false,
+    boxHeight: undefined,
     measurementBoxes: undefined,
     interaction: undefined,
     overlays: undefined,
@@ -1325,9 +1336,11 @@ const overlayDiagnosticsContext = computed(() =>
   LayoutService.createOverlayDiagnosticsContext(score.value.pageSetup),
 );
 
-function richTextGeometry({ width, height, y }: RichTextBoxElement) {
-  if (props.settledTextBoxes) {
-    return { width, height, y };
+function richTextGeometry(element: RichTextBoxElement) {
+  const { width, y } = element;
+  const height = props.boxHeight?.(element);
+  if (props.settledTextBoxes || height !== undefined) {
+    return { width, height: height ?? element.height, y };
   }
 }
 
@@ -1668,6 +1681,12 @@ defineExpose({
   flex-direction: row;
   flex-wrap: wrap;
   width: 100%;
+}
+
+.line.score-drag-selecting,
+.line.score-drag-selecting :deep(*) {
+  user-select: none !important;
+  -webkit-user-select: none !important;
 }
 
 .element-box {

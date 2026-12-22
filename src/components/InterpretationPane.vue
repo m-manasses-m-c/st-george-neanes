@@ -2,7 +2,8 @@
   <input
     ref="filePicker"
     type="file"
-    accept=".json,application/json"
+    multiple
+    accept=".byzx,.byz,.json,application/json"
     class="hidden"
     @change="importRules"
   />
@@ -41,7 +42,7 @@
           </DropdownMenuItem>
           <DropdownMenuItem
             :class="menuItemClass"
-            :disabled="!rules.length"
+            :disabled="!hasExportableRules"
             @select="exportRules"
           >
             <PhDownloadSimple />
@@ -272,7 +273,7 @@
       <Button
         type="button"
         variant="secondary"
-        :disabled="!rules.length"
+        :disabled="!hasExportableRules"
         @click="exportRules"
       >
         <PhDownloadSimple data-icon="inline-start" />
@@ -437,6 +438,7 @@ import {
 } from '@phosphor-icons/vue';
 import { useTranslation } from 'i18next-vue';
 import { computed, ref, watch } from 'vue';
+import { toast } from 'vue-sonner';
 
 import InterpretationSignEditor from '@/components/InterpretationSignEditor.vue';
 import SyllableNeumeBox from '@/components/NeumeBoxSyllable.vue';
@@ -458,17 +460,21 @@ import type {
 } from '@/services/audio/Interpretation';
 import {
   createInterpretationRule,
-  parseInterpretationFile,
-  serializeInterpretationFile,
   toPreviewNote,
 } from '@/services/audio/Interpretation';
+import {
+  exportRulesetBlob,
+  parseImportedRulesetFile,
+} from '@/services/audio/RulesetExchange';
 import type { NeumeKeyboard } from '@/services/NeumeKeyboard';
+import { downloadFile } from '@/utils/downloadFile';
 
 const props = defineProps<{
   rules: InterpretationRule[];
   pageSetup: PageSetup;
   selectionSigns: InterpretationSign[];
   neumeKeyboard: NeumeKeyboard;
+  exportName?: string;
 }>();
 
 const emit = defineEmits<{
@@ -531,6 +537,12 @@ watch(
 
 const filePicker = ref<HTMLInputElement | null>(null);
 const importError = ref(false);
+const hasExportableRules = computed(() =>
+  props.rules.some(
+    (rule) =>
+      rule.enabled && rule.written.length > 0 && rule.soundsLike.length > 0,
+  ),
+);
 
 function addRule() {
   const name = t(($) => $.toolbar.interpretation.defaultName, {
@@ -567,30 +579,67 @@ function remove(index: number) {
   );
 }
 
-function exportRules() {
-  const blob = new Blob([serializeInterpretationFile(props.rules)], {
-    type: 'application/json',
-  });
-  const link = document.createElement('a');
-  link.href = URL.createObjectURL(blob);
-  link.download = 'interpretation.json';
-  link.click();
-  URL.revokeObjectURL(link.href);
+async function exportRules() {
+  if (!hasExportableRules.value) {
+    return;
+  }
+  try {
+    const name =
+      props.exportName?.trim() ||
+      t(($) => $.toolbar.interpretation.file, { ns: 'toolbar' });
+    const { blob, fileName } = exportRulesetBlob(props.rules, name);
+    const saved = await downloadFile(fileName, blob);
+    if (saved) {
+      toast.success(
+        t(($) => $.toolbar.interpretation.exported, { ns: 'toolbar' }),
+        { description: fileName },
+      );
+    }
+  } catch (error) {
+    console.error(error);
+    toast.error(
+      t(($) => $.toolbar.interpretation.exportFailed, { ns: 'toolbar' }),
+      {
+        description: error instanceof Error ? error.message : undefined,
+      },
+    );
+  }
 }
 
 async function importRules(event: Event) {
   const input = event.target as HTMLInputElement;
-  const file = input.files?.[0];
+  const files = Array.from(input.files ?? []);
   input.value = '';
-  if (!file) {
+  if (files.length === 0) {
     return;
   }
-  try {
-    const imported = parseInterpretationFile(await file.text());
-    importError.value = false;
+  const imported: InterpretationRule[] = [];
+  let hadError = false;
+  for (const file of files) {
+    try {
+      const parsed = await parseImportedRulesetFile(file);
+      if (parsed.rules.length === 0) {
+        hadError = true;
+        continue;
+      }
+      const labeled = parsed.rules.map((rule) => ({
+        ...rule,
+        name:
+          /^\d+$/.test(rule.name) && parsed.name
+            ? `${parsed.name} (${rule.name})`
+            : rule.name,
+      }));
+      imported.push(...labeled);
+    } catch {
+      hadError = true;
+    }
+  }
+  importError.value = hadError;
+  if (imported.length > 0) {
     emit('update:rules', [...props.rules, ...imported]);
-  } catch {
-    importError.value = true;
+    toast.success(
+      t(($) => $.toolbar.interpretation.imported, { ns: 'toolbar' }),
+    );
   }
 }
 </script>

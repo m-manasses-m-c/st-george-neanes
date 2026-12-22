@@ -23,6 +23,7 @@ import {
   Note,
   QuantitativeNeume,
   restNeumes,
+  RootSign,
 } from '../models/Neumes';
 import { Line, Page } from '../models/Page';
 import { PageSetup } from '../models/PageSetup';
@@ -270,6 +271,26 @@ describe('LayoutService.calculateMartyriae', () => {
     expect(martyria.quantitativeNeumeFthora).toBe(Fthora.Zygos_Top);
     expect(martyria.quantitativeNeumeFthoraCarry).toBeNull();
     expect(nextMartyria.scale).toBe(Scale.Zygos);
+  });
+
+  it('derives subsequent notes and auto martyriae from a starting manual martyria without a mode key', () => {
+    const start = new MartyriaElement();
+    start.auto = false;
+    start.note = Note.Vou;
+    start.scale = Scale.HardChromatic;
+
+    const note = new NoteElement();
+    note.quantitativeNeume = QuantitativeNeume.Oligon;
+
+    const next = new MartyriaElement();
+
+    LayoutService.calculateMartyriae([start, note, next], new PageSetup());
+
+    expect(start.note).toBe(Note.Vou);
+    expect(start.rootSign).toBe(RootSign.Tilt);
+    expect(next.note).toBe(Note.Ga);
+    expect(next.scale).toBe(Scale.HardChromatic);
+    expect(next.rootSign).toBe(RootSign.Squiggle);
   });
 });
 

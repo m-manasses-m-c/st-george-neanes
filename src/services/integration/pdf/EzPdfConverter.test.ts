@@ -36,6 +36,9 @@ import { SaveService } from '@/services/SaveService';
 import {
   alignSyllables,
   EzPdfConverter,
+  isDropCapFont,
+  isGoudyInitialenFont,
+  normalizeDropCapContent,
   scaleFromRootSign,
 } from './EzPdfConverter';
 import type { PdfGlyph, PdfPage } from './PdfPageModel';
@@ -86,7 +89,7 @@ describe('EzPdfConverter', () => {
       page([
         ez('EZ Psaltica', '3', 106.82), // oligon with kentima above
         ez('EZ Special-II', 'B', 140.06), // ison indicator Vou over it
-        ez('EZ Psaltica', 'z', 140.06), // klasma over it
+        ez('EZ Psaltica', 'z', 140.06), // klasma under it
         ez('EZ Psaltica', '@', 140.18), // elafron
         ez('EZ Psaltica', '`', 167.54), // kentimata on its own
         ez('EZ Psaltica', '0', 183.74), // ison
@@ -108,7 +111,7 @@ describe('EzPdfConverter', () => {
     expect(first.quantitativeNeume).toBe(
       QuantitativeNeume.OligonPlusKentimaAbove,
     );
-    expect(first.timeNeume).toBe(TimeNeume.Klasma_Top);
+    expect(first.timeNeume).toBe(TimeNeume.Klasma_Bottom);
     expect(first.ison).toBe(Ison.Vou);
     expect(first.lyrics).toBe('s');
 
@@ -321,7 +324,149 @@ describe('EzPdfConverter', () => {
 
     expect(result.elements[0]).toBeInstanceOf(DropCapElement);
     expect((result.elements[0] as DropCapElement).content).toBe('O');
+    expect((result.elements[0] as DropCapElement).fontFamily).toBeNull();
     expect(notes(result.elements)[0].lyrics).toBe('s');
+  });
+
+  it.each([
+    ['Goudy Initialen', 'O', 'O', 36],
+    ['GoudyInitialen', 't', 'T', 32],
+    ['ABCDEF+GoudyInitialenBT', 'A', 'A', 24],
+    ['ABCDEE+GoudyInitialenStd-Regular', 'g', 'G', 40],
+    ['GoudyInitialenLT,Bold', '\uF042', 'B', 30],
+    ['PFGoudyInitials', 'Ο', 'Ο', 38],
+    ['ABCDEF+PFGoudyInitials-Regular', 'Τ', 'Τ', 28],
+  ])(
+    'recognizes %s drop caps even at moderate sizes (<= 2x neume size) and excludes them from lyrics',
+    (font, glyphText, expected, size) => {
+      const result = converter.convert([
+        page([
+          {
+            font,
+            text: glyphText,
+            x: 36,
+            y: LYRIC_BASELINE,
+            size,
+            width: size,
+          },
+          {
+            font,
+            text: ' ',
+            x: 36 + size,
+            y: LYRIC_BASELINE,
+            size,
+            width: 8,
+          },
+          ez('EZ Psaltica', '1', 106.82),
+          ...lyric('s', 119.1),
+        ]),
+      ]);
+
+      expect(result.elements[0]).toBeInstanceOf(DropCapElement);
+      const dropCap = result.elements[0] as DropCapElement;
+      expect(dropCap.content).toBe(expected);
+      expect(dropCap.fontFamily).toBeNull();
+      expect(
+        result.elements.filter((e) => e instanceof DropCapElement),
+      ).toHaveLength(1);
+      expect(notes(result.elements)[0].lyrics).toBe('s');
+    },
+  );
+
+  it('places multi-line and mid-page Goudy Initialen drop caps before their musical lines', () => {
+    const line1 = 200;
+    const line2 = 260;
+    const line3 = 340;
+    const result = converter.convert([
+      page([
+        // 2-line drop cap spanning lines 1 and 2 (baseline near line 2 lyrics)
+        {
+          font: 'Goudy Initialen',
+          text: 'O',
+          x: 36,
+          y: line2 + 14,
+          size: 80,
+          width: 70,
+        },
+        ez('EZ Psaltica', '1', 120, line1),
+        ...lyric('ne', 125).map((g) => ({ ...g, y: line1 + 14 })),
+        ez('EZ Psaltica', '0', 120, line2),
+        ...lyric('two', 125).map((g) => ({ ...g, y: line2 + 14 })),
+        // Second hymn on line 3 with moderate-sized Goudy Initialen drop cap
+        {
+          font: 'ABCDEF+GoudyInitialenBT',
+          text: 'g',
+          x: 36,
+          y: line3 + 14,
+          size: 36,
+          width: 34,
+        },
+        // Synthetic-bold overprint duplicate should not produce "GG"
+        {
+          font: 'ABCDEF+GoudyInitialenBT',
+          text: 'g',
+          x: 36.5,
+          y: line3 + 14,
+          size: 36,
+          width: 34,
+        },
+        ez('EZ Psaltica', '1', 120, line3),
+        ...lyric('lory', 125).map((g) => ({ ...g, y: line3 + 14 })),
+      ]),
+    ]);
+
+    expect(
+      result.elements.map((e) =>
+        e instanceof DropCapElement
+          ? `DC:${e.content}`
+          : e instanceof NoteElement
+            ? `N:${e.lyrics}`
+            : e.elementType,
+      ),
+    ).toEqual(['DC:O', 'N:ne', 'N:two', 'DC:G', 'N:lory']);
+  });
+
+  it('places a mid-line Goudy Initialen drop cap before the note it introduces', () => {
+    const result = converter.convert([
+      page([
+        ez('EZ Psaltica', '0', 60),
+        ...lyric('end', 60),
+        {
+          font: 'GoudyInitialen',
+          text: 'h',
+          x: 160,
+          y: BASELINE,
+          size: 30,
+          width: 28,
+        },
+        ez('EZ Psaltica', '1', 200),
+        ...lyric('oly', 200),
+      ]),
+    ]);
+
+    expect(
+      result.elements.map((e) =>
+        e instanceof DropCapElement
+          ? `DC:${e.content}`
+          : e instanceof NoteElement
+            ? `N:${e.lyrics}`
+            : e.elementType,
+      ),
+    ).toEqual(['N:end', 'DC:H', 'N:oly']);
+  });
+
+  it('does not treat non-initial Goudy text fonts as drop caps', () => {
+    const result = converter.convert([
+      page([
+        ez('EZ Psaltica', '0', 100),
+        ...lyric('Amen', 100).map((g) => ({ ...g, font: 'Goudy Old Style' })),
+      ]),
+    ]);
+
+    expect(result.elements.some((e) => e instanceof DropCapElement)).toBe(
+      false,
+    );
+    expect(notes(result.elements)[0].lyrics).toBe('Amen');
   });
 
   it('reads characters from the rest of the EZ font package', () => {
@@ -345,6 +490,52 @@ describe('EzPdfConverter', () => {
       ],
       [QuantitativeNeume.Oligon, GorgonNeume.Digorgon],
     ]);
+  });
+
+  it('keeps the barlines typed between notes', () => {
+    const { elements } = converter.convert([
+      page([
+        ez('EZ Psaltica', '0', 100),
+        ez('EZ Psaltica', 'J', 134.2),
+        ez('EZ Psaltica', '0', 150),
+        ez('EZ Psaltica', '0', 190),
+        ...lyric('a', 110),
+        ...lyric('b', 160),
+        ...lyric('c', 200),
+      ]),
+    ]);
+
+    expect(notes(elements).map((note) => note.measureBarRight)).toEqual([
+      MeasureBar.MeasureBarRight,
+      null,
+      null,
+    ]);
+  });
+
+  it('reads the signs shared by the EZ RtL Psalt and EZ Psaltica fonts', () => {
+    const convert = (font: string) =>
+      new EzPdfConverter().convert([
+        page([
+          ez(font, '4', 106.67),
+          ez(font, 'J', 140.9),
+          ez(font, '3', 144.02),
+          ez(font, 'z', 177.98),
+          ...lyric('a', 120),
+          ...lyric('vir', 152),
+        ]),
+      ]);
+
+    const result = convert('EZ RtL Psalt');
+
+    expect(result.unknownGlyphs).toEqual([]);
+    expect(
+      notes(result.elements).map((note) => note.quantitativeNeume),
+    ).toEqual([
+      QuantitativeNeume.OligonPlusHypsiliRight,
+      QuantitativeNeume.OligonPlusKentimaAbove,
+    ]);
+    expect(notes(result.elements)[1].timeNeume).toBe(TimeNeume.Klasma_Bottom);
+    expect(convert('EZ RtL Psalt 2').unknownGlyphs).not.toEqual([]);
   });
 
   it('reports EZ characters it does not know and finds no notes in plain text', () => {
@@ -689,5 +880,116 @@ describe('EZ lessons', () => {
     ]);
     expect(elements.some((e) => e instanceof TextBoxElement)).toBe(false);
     expect(notes(elements)[0].lyrics).toBe('La');
+  });
+
+  it('keeps a chant with a Goudy Initialen drop cap, lyrics and double bars on the chant path', () => {
+    const { elements } = converter.convert([
+      page([
+        ...intro,
+        {
+          font: 'Goudy Initialen',
+          text: 'L',
+          x: 16,
+          y: LYRIC_BASELINE - 2,
+          size: 36,
+          width: 34,
+        },
+        sign('0', 60, BASELINE),
+        double(100, BASELINE),
+        sign('1', 120, BASELINE),
+        double(160, BASELINE),
+        ...lyric('ord', 64),
+      ]),
+    ]);
+
+    expect(elements.some((e) => e instanceof TextBoxElement)).toBe(false);
+    expect(elements[0]).toBeInstanceOf(DropCapElement);
+    expect((elements[0] as DropCapElement).content).toBe('L');
+    expect(notes(elements)[0].lyrics).toBe('ord');
+  });
+
+  it('preserves a Goudy Initialen drop cap in a lesson without turning it into a label', () => {
+    const { elements } = converter.convert([
+      page([
+        ...intro,
+        ...text('1', 20, 110),
+        {
+          font: 'GoudyInitialen',
+          text: 'a',
+          x: 35,
+          y: 110,
+          size: 32,
+          width: 28,
+        },
+        sign('0', 72, 110),
+        sign('1', 106, 110),
+        double(140, 110),
+      ]),
+    ]);
+
+    const units = getPracticeUnits(elements);
+    expect(units).toHaveLength(1);
+    expect(units[0].title).toBe('1');
+    const dropCaps = elements.filter(
+      (e): e is DropCapElement => e instanceof DropCapElement,
+    );
+    expect(dropCaps).toHaveLength(1);
+    expect(dropCaps[0].content).toBe('A');
+  });
+});
+
+describe('Goudy Initialen font recognition helpers', () => {
+  it.each([
+    'Goudy Initialen',
+    'GoudyInitialen',
+    'GoudyInitialen-Regular',
+    'GoudyInitialen,Bold',
+    'GoudyInitialenBT',
+    'Goudy Initialen BT',
+    'ABCDEF+GoudyInitialenBT',
+    'ABCDEE+GoudyInitialen',
+    'GoudyInitialenStd',
+    'GoudyInitialenLT-Regular',
+    'GoudyInitialenPro',
+    'GoudyInitials',
+    'Goudy Initials',
+    'PFGoudyInitials',
+    'PF Goudy Initials',
+    'XYZABC+PFGoudyInitials-Regular',
+    'LTCGoudyInitials',
+    'GoudyInit',
+    'ABCDEF+GoudyInitBT',
+  ])('recognizes %s as Goudy Initialen drop-cap font', (fontName) => {
+    expect(isGoudyInitialenFont(fontName)).toBe(true);
+    expect(isDropCapFont(fontName)).toBe(true);
+  });
+
+  it.each([
+    '',
+    'Goudy Old Style',
+    'GoudyOldStyle-Bold',
+    'Goudy Bookletter 1911',
+    'Goudy Stout',
+    'Goudy Sans',
+    'Sorts Mill Goudy',
+    'Source Serif',
+    'GFS Didot',
+    'Athonite',
+    'EZ Psaltica',
+    'EZOmega',
+    'Neanes',
+  ])('does not recognize %s as Goudy Initialen', (fontName) => {
+    expect(isGoudyInitialenFont(fontName)).toBe(false);
+    expect(isDropCapFont(fontName)).toBe(false);
+  });
+
+  it('normalizes drop cap content cleanly across scripts and encodings', () => {
+    expect(normalizeDropCapContent(' O ', 'Goudy Initialen')).toBe('O');
+    expect(normalizeDropCapContent('a', 'GoudyInitialenBT')).toBe('A');
+    expect(normalizeDropCapContent('Ο', 'PFGoudyInitials')).toBe('Ο');
+    expect(normalizeDropCapContent('\uF041', 'GoudyInitialen')).toBe('A');
+    expect(normalizeDropCapContent('\uF067', 'GoudyInitialen')).toBe('G');
+    expect(normalizeDropCapContent('θ', 'SourceSerif4-Regular')).toBe('θ');
+    expect(normalizeDropCapContent('   ', 'Goudy Initialen')).toBe('');
   });
 });

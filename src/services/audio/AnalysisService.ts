@@ -49,6 +49,7 @@ export enum NodeType {
   NoteAtomNode = 'NoteAtomNode',
   RestNode = 'RestNode',
   ModeKeyNode = 'ModeKeyNode',
+  MartyriaNode = 'MartyriaNode',
   FthoraNode = 'FthoraNode',
   IsonNode = 'IsonNode',
   TempoNode = 'TempoNode',
@@ -83,6 +84,14 @@ export class ModeKeyNode implements PitchNode {
   public rhythmOnly: boolean = false;
   public legetos: boolean = false;
   public skipScaleChange: boolean = false;
+}
+
+export class MartyriaNode implements PitchNode {
+  public readonly nodeType: NodeType = NodeType.MartyriaNode;
+  public elementIndex: number = 0;
+  public physicalNote: ScaleNote = ScaleNote.Pa;
+  public virtualNote: ScaleNote = ScaleNote.Pa;
+  public scale: Scale = Scale.Diatonic;
 }
 
 export class FthoraNode implements PitchNode {
@@ -1020,6 +1029,13 @@ export class AnalysisService {
       workspace.currentNote = getNoteValue(martyriaElement.note);
       workspace.currentScale = martyriaElement.scale;
       workspace.currentShift = 0;
+
+      const martyriaNode: MartyriaNode = new MartyriaNode();
+      martyriaNode.elementIndex = martyriaElement.index;
+      martyriaNode.physicalNote = getScaleNoteFromValue(workspace.currentNote);
+      martyriaNode.virtualNote = martyriaNode.physicalNote;
+      martyriaNode.scale = workspace.currentScale;
+      workspace.nodes.push(martyriaNode);
     }
 
     if (martyriaElement.fthora) {

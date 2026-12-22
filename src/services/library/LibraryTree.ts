@@ -97,12 +97,16 @@ export function canMoveFolder(
 }
 
 // Everything that deleting a folder removes along with it.
+// Rulesets are excluded because they are managed separately from score folders.
 export function folderContents(contents: LibraryContents, folderId: string) {
   const folderIds = folderAndDescendants(contents.folders, folderId);
   return {
     folderIds,
     documentIds: contents.documents
-      .filter((doc) => doc.folderId != null && folderIds.has(doc.folderId))
+      .filter(
+        (doc) =>
+          !doc.isRuleset && doc.folderId != null && folderIds.has(doc.folderId),
+      )
       .map((doc) => doc.id),
   };
 }
@@ -148,7 +152,8 @@ function sortItems<T extends { name: string; updatedAt: number }>(
   );
 }
 
-// What one folder shows: its subfolders first, then its documents.
+// What one folder shows on the home page: its subfolders first, then its
+// score documents (excluding interpretation rulesets).
 export function folderListing(
   contents: LibraryContents,
   folderId: string | null,
@@ -160,7 +165,9 @@ export function folderListing(
       sort,
     ),
     documents: sortItems(
-      contents.documents.filter((doc) => doc.folderId === folderId),
+      contents.documents.filter(
+        (doc) => !doc.isRuleset && doc.folderId === folderId,
+      ),
       sort,
     ),
   };
@@ -170,8 +177,9 @@ function normalizeForSearch(text: string) {
   return text.normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase();
 }
 
-// Folders and documents anywhere in the library whose name contains every
-// word of the query, ignoring case and accents.
+// Folders and score documents anywhere in the library whose name contains
+// every word of the query, ignoring case and accents. Interpretation rulesets
+// are excluded from home page search results.
 export function searchLibrary(
   contents: LibraryContents,
   query: string,
@@ -188,10 +196,18 @@ export function searchLibrary(
       sort,
     ),
     documents: sortItems(
-      contents.documents.filter((doc) => matches(doc.name)),
+      contents.documents.filter((doc) => !doc.isRuleset && matches(doc.name)),
       sort,
     ),
   };
+}
+
+// All interpretation ruleset documents in the library, sorted by name.
+export function listRulesets(contents: LibraryContents): LibraryDocument[] {
+  return sortItems(
+    contents.documents.filter((doc) => doc.isRuleset === true),
+    'name',
+  );
 }
 
 // Each folder with its depth, in tree order, for the "Move to" list.

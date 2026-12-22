@@ -135,7 +135,9 @@
     <PropertiesMartyria
       v-else-if="martyriaElement != null"
       :key="`martyria-${martyriaElement.id}`"
+      :can-auto="canMartyriaAuto"
       :element="martyriaElement"
+      :layout-revision="martyriaLayoutRevision"
       :open-sections="openSections"
       :page-setup="pageSetup"
       @update:open-sections="emit('update:open-sections', $event)"
@@ -174,6 +176,10 @@ const props = defineProps({
     type: Boolean,
     required: true,
   },
+  canMartyriaAuto: {
+    type: Boolean,
+    default: true,
+  },
   context: {
     type: Object as PropType<InspectorContext>,
     required: true,
@@ -185,6 +191,10 @@ const props = defineProps({
   innerNeume: {
     type: String,
     required: true,
+  },
+  martyriaLayoutRevision: {
+    type: Number,
+    default: 0,
   },
   pageSetup: {
     type: Object as PropType<PageSetup>,

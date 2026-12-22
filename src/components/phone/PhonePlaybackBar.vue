@@ -22,6 +22,10 @@ import {
 import { Slider } from '@/components/ui/slider';
 import { usePracticeTitle } from '@/composables/usePracticeTitle';
 import { AudioState } from '@/services/audio/AudioService';
+import {
+  PLAYBACK_INSTRUMENTS,
+  type PlaybackInstrument,
+} from '@/services/audio/Instruments';
 import type { PlaybackOptions } from '@/services/audio/PlaybackService';
 import type { PracticeUnit } from '@/services/audio/Practice';
 
@@ -30,6 +34,7 @@ const props = defineProps<{
   units: PracticeUnit[];
   currentUnit: PracticeUnit | undefined;
   mode: PlaybackOptions['mode'];
+  instrument: PlaybackInstrument;
   speed: number;
 }>();
 
@@ -40,6 +45,7 @@ const emit = defineEmits<{
   (event: 'stop'): void;
   (event: 'pick-unit', unit: PracticeUnit): void;
   (event: 'update:mode', mode: PlaybackOptions['mode']): void;
+  (event: 'update:instrument', instrument: PlaybackInstrument): void;
   (event: 'update:speed', speed: number): void;
   (event: 'open-settings'): void;
 }>();
@@ -225,6 +231,27 @@ function openAllSettings() {
             </button>
           </div>
           <div class="option-label">
+            {{
+              $t(($) => $.dialog.playbackSettings.instrument, { ns: 'dialog' })
+            }}
+          </div>
+          <div class="instruments" role="radiogroup">
+            <button
+              v-for="id in PLAYBACK_INSTRUMENTS"
+              :key="id"
+              type="button"
+              role="radio"
+              :aria-checked="instrument === id"
+              @click="emit('update:instrument', id)"
+            >
+              {{
+                $t(($) => $.dialog.playbackSettings.instruments[id], {
+                  ns: 'dialog',
+                })
+              }}
+            </button>
+          </div>
+          <div class="option-label">
             {{ $t(($) => $.toolbar.main.speed, { ns: 'toolbar' }) }}
             <span class="tabular-nums">{{ Math.round(speed * 100) }}%</span>
           </div>
@@ -373,6 +400,22 @@ function openAllSettings() {
 .segmented button[aria-checked='true'] {
   color: var(--primary-foreground);
   background: var(--primary);
+}
+.instruments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.instruments button {
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+}
+.instruments button[aria-checked='true'] {
+  color: var(--primary-foreground);
+  background: var(--primary);
+  border-color: var(--primary);
 }
 .all-settings {
   min-height: 44px;

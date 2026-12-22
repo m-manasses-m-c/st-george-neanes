@@ -3,6 +3,13 @@ import { ToneEvent } from 'tone';
 import { shallowRef } from 'vue';
 
 import { EventBus } from '@/eventBus';
+import {
+  DEFAULT_PLAYBACK_INSTRUMENT,
+  getInstrumentProfile,
+  normalizePlaybackInstrument,
+  type PlaybackInstrument,
+  type VoiceRole,
+} from '@/services/audio/Instruments';
 import type {
   PlaybackOptions,
   PlaybackSequenceEvent,
@@ -25,14 +32,206 @@ export enum AudioState {
   Paused = 'Paused',
 }
 
+export interface InstrumentVoice {
+  readonly volume: Tone.Param<'decibels'>;
+  triggerAttack(frequency: Tone.Unit.Frequency, time?: Tone.Unit.Time): void;
+  triggerRelease(time?: Tone.Unit.Time): void;
+  triggerAttackRelease(
+    frequency: Tone.Unit.Frequency,
+    duration: Tone.Unit.Time,
+    time?: Tone.Unit.Time,
+  ): void;
+  dispose(): void;
+}
+
+function createInstrumentVoice(
+  instrument: PlaybackInstrument,
+  role: VoiceRole,
+  destination: Tone.ToneAudioNode,
+): InstrumentVoice {
+  const normalized = normalizePlaybackInstrument(instrument);
+
+  if (normalized === DEFAULT_PLAYBACK_INSTRUMENT) {
+    const synth = new Tone.Synth().connect(destination);
+    return {
+      volume: synth.volume,
+      triggerAttack(frequency, time) {
+        synth.triggerAttack(frequency, time);
+      },
+      triggerRelease(time) {
+        synth.triggerRelease(time);
+      },
+      triggerAttackRelease(frequency, duration, time) {
+        synth.triggerAttackRelease(frequency, duration, time);
+      },
+      dispose() {
+        synth.dispose();
+      },
+    };
+  }
+
+  const profile = getInstrumentProfile(normalized);
+  const partials = [...profile.partials];
+  const oscillator =
+    profile.detuneCents.length > 1
+      ? ({
+          type: 'fatcustom',
+          partials,
+          count: profile.detuneCents.length,
+          spread:
+            profile.detuneCents[profile.detuneCents.length - 1] -
+            profile.detuneCents[0],
+        } as const)
+      : ({
+          type: 'custom',
+          partials,
+        } as const);
+
+  const envelope = profile.envelope[role];
+  const synth: Tone.Synth | Tone.MonoSynth = profile.filterEnvelope
+    ? new Tone.MonoSynth({
+        oscillator,
+        envelope,
+        filter: {
+          type: 'lowpass',
+          rolloff: -12,
+          Q: profile.filterEnvelope.q,
+        },
+        filterEnvelope: {
+          baseFrequency: profile.filterEnvelope.baseFrequencyHz,
+          octaves: profile.filterEnvelope.octaves,
+          attack: profile.filterEnvelope.attack,
+          decay: profile.filterEnvelope.decay,
+          sustain: profile.filterEnvelope.sustain,
+          release: profile.filterEnvelope.release,
+        },
+      })
+    : new Tone.Synth({
+        oscillator,
+        envelope,
+      });
+
+  const nodesToDispose: Tone.ToneAudioNode[] = [synth];
+
+  const volumeNode = new Tone.Volume(0).connect(destination);
+  const trimNode = new Tone.Gain(Tone.dbToGain(profile.toneGainDb)).connect(
+    volumeNode,
+  );
+  const lowpass = new Tone.Filter({
+    type: 'lowpass',
+    frequency: profile.lowpassHz[role],
+    rolloff: -12,
+  }).connect(trimNode);
+
+  nodesToDispose.push(lowpass, trimNode, volumeNode);
+
+  let chainHead: Tone.ToneAudioNode = lowpass;
+  if (profile.formants && profile.formants.length > 0) {
+    for (let i = profile.formants.length - 1; i >= 0; i--) {
+      const formant = profile.formants[i];
+      const filter = new Tone.Filter({
+        type: 'peaking',
+        frequency: formant.frequencyHz,
+        Q: formant.q,
+        gain: formant.gainDb,
+      }).connect(chainHead);
+      nodesToDispose.push(filter);
+      chainHead = filter;
+    }
+  }
+  synth.connect(chainHead);
+
+  let vibratoLfo: Tone.LFO | null = null;
+  let vibratoStarted = false;
+  if (profile.vibrato) {
+    const vib = profile.vibrato[role];
+    vibratoLfo = new Tone.LFO({
+      frequency: vib.rateHz,
+      min: -vib.depthCents,
+      max: vib.depthCents,
+      type: 'sine',
+    }).connect(synth.detune);
+  }
+
+  let breathNoise: Tone.Noise | null = null;
+  let breathEnv: Tone.AmplitudeEnvelope | null = null;
+  let breathStarted = false;
+  if (profile.breathNoise) {
+    const breath = profile.breathNoise;
+    breathNoise = new Tone.Noise('pink');
+    const breathFilter = new Tone.Filter({
+      type: 'bandpass',
+      frequency: breath.centerHz,
+      Q: breath.q,
+    });
+    breathEnv = new Tone.AmplitudeEnvelope({
+      attack: breath.attack,
+      decay: breath.decay,
+      sustain: breath.sustain,
+      release: breath.release,
+    });
+    const breathGain = new Tone.Gain(
+      role === 'ison' ? breath.level * 0.55 : breath.level,
+    );
+    breathNoise.chain(breathFilter, breathEnv, breathGain, trimNode);
+    nodesToDispose.push(breathFilter, breathEnv, breathGain);
+  }
+
+  function ensureModulatorsStarted() {
+    if (vibratoLfo && !vibratoStarted) {
+      vibratoLfo.start();
+      vibratoStarted = true;
+    }
+    if (breathNoise && !breathStarted) {
+      breathNoise.start();
+      breathStarted = true;
+    }
+  }
+
+  return {
+    volume: volumeNode.volume,
+    triggerAttack(frequency, time) {
+      ensureModulatorsStarted();
+      synth.triggerAttack(frequency, time);
+      breathEnv?.triggerAttack(time);
+    },
+    triggerRelease(time) {
+      synth.triggerRelease(time);
+      breathEnv?.triggerRelease(time);
+    },
+    triggerAttackRelease(frequency, duration, time) {
+      ensureModulatorsStarted();
+      synth.triggerAttackRelease(frequency, duration, time);
+      breathEnv?.triggerAttackRelease(duration, time);
+    },
+    dispose() {
+      if (vibratoLfo) {
+        if (vibratoStarted) {
+          vibratoLfo.stop();
+        }
+        vibratoLfo.dispose();
+      }
+      if (breathNoise) {
+        if (breathStarted) {
+          breathNoise.stop();
+        }
+        breathNoise.dispose();
+      }
+      for (const node of nodesToDispose) {
+        node.dispose();
+      }
+    },
+  };
+}
+
 export class AudioService {
   // Scales for debugging
   diatonicScale = [12, 10, 8, 12, 12, 10, 8];
   hardChromaticScale = [6, 20, 4, 12, 6, 20, 4];
   softChromaticScale = [8, 14, 8, 12, 8, 14, 8];
 
-  synth: Tone.Synth | Tone.FMSynth | null = null;
-  isonSynth: Tone.Synth | Tone.FMSynth | null = null;
+  synth: InstrumentVoice | null = null;
+  isonSynth: InstrumentVoice | null = null;
 
   // Only sum after limiting each voice independently. -7 dB leaves headroom
   // even if both tracks peak simultaneously and in phase.
@@ -43,6 +242,9 @@ export class AudioService {
   private clickSynth: Tone.Synth | null = null;
   private beatSynth: Tone.Synth | null = null;
   private mode: PlaybackMode = 'both';
+  private instrument: PlaybackInstrument = DEFAULT_PLAYBACK_INSTRUMENT;
+  private melodyVolume = 0;
+  private isonVolume = -4;
 
   setMode(mode: PlaybackMode) {
     if (this.state === AudioState.Playing && mode !== this.mode) {
@@ -54,6 +256,44 @@ export class AudioService {
       }
     }
     this.mode = mode;
+  }
+
+  getInstrument(): PlaybackInstrument {
+    return this.instrument;
+  }
+
+  setInstrument(instrument: PlaybackInstrument) {
+    const next = normalizePlaybackInstrument(instrument);
+    if (next === this.instrument) {
+      return;
+    }
+    this.instrument = next;
+
+    // Defer Tone.js node creation until voices have been initialized after a user gesture.
+    if (this.synth == null && this.isonSynth == null) {
+      return;
+    }
+
+    const activeIson =
+      this.state === AudioState.Playing &&
+      this.mode !== 'melody' &&
+      this.currentIsonFrequency > 0
+        ? this.currentIsonFrequency
+        : 0;
+
+    this.disposeVoices();
+
+    const synth = this.getSynth();
+    const isonSynth = this.getIsonSynth();
+    synth.volume.value = this.melodyVolume;
+    isonSynth.volume.value = this.isonVolume;
+
+    if (activeIson > 0) {
+      isonSynth.triggerAttack(activeIson);
+      this.currentIsonFrequency = activeIson;
+    } else {
+      this.currentIsonFrequency = 0;
+    }
   }
 
   private releaseTracks(time?: number) {
@@ -98,20 +338,43 @@ export class AudioService {
     return this.output;
   }
 
-  private getSynth(): Tone.Synth | Tone.FMSynth {
-    if (this.synth == null) {
+  private getMelodyLimiter(): Tone.Limiter {
+    if (this.melodyLimiter == null) {
       this.melodyLimiter = new Tone.Limiter(-1).connect(this.getOutput());
-      this.synth = new Tone.Synth().connect(this.melodyLimiter);
+    }
+
+    return this.melodyLimiter;
+  }
+
+  private getIsonLimiter(): Tone.Limiter {
+    if (this.isonLimiter == null) {
+      this.isonLimiter = new Tone.Limiter(-1).connect(this.getOutput());
+    }
+
+    return this.isonLimiter;
+  }
+
+  private getSynth(): InstrumentVoice {
+    if (this.synth == null) {
+      this.synth = createInstrumentVoice(
+        this.instrument,
+        'melody',
+        this.getMelodyLimiter(),
+      );
+      this.synth.volume.value = this.melodyVolume;
     }
 
     return this.synth;
   }
 
-  private getIsonSynth(): Tone.Synth | Tone.FMSynth {
+  private getIsonSynth(): InstrumentVoice {
     if (this.isonSynth == null) {
-      this.isonLimiter = new Tone.Limiter(-1).connect(this.getOutput());
-      this.isonSynth = new Tone.Synth().connect(this.isonLimiter);
-      this.isonSynth.volume.value = -4;
+      this.isonSynth = createInstrumentVoice(
+        this.instrument,
+        'ison',
+        this.getIsonLimiter(),
+      );
+      this.isonSynth.volume.value = this.isonVolume;
     }
 
     return this.isonSynth;
@@ -138,8 +401,8 @@ export class AudioService {
   }
 
   private async initializeAudio(): Promise<{
-    synth: Tone.Synth | Tone.FMSynth;
-    isonSynth: Tone.Synth | Tone.FMSynth;
+    synth: InstrumentVoice;
+    isonSynth: InstrumentVoice;
   }> {
     // Create the synths first so Tone's real AudioContext is materialized
     // (getContext() swaps out the DummyContext), then resume that context.
@@ -161,16 +424,29 @@ export class AudioService {
     return { synth, isonSynth };
   }
 
+  private disposeVoices() {
+    this.synth?.triggerRelease();
+    this.isonSynth?.triggerRelease();
+    this.synth?.dispose();
+    this.isonSynth?.dispose();
+    this.synth = null;
+    this.isonSynth = null;
+  }
+
   dispose() {
     this.stop();
 
-    this.synth?.dispose();
-    this.isonSynth?.dispose();
+    this.disposeVoices();
     this.output?.dispose();
     this.melodyLimiter?.dispose();
     this.isonLimiter?.dispose();
     this.clickSynth?.dispose();
     this.beatSynth?.dispose();
+    this.output = null;
+    this.melodyLimiter = null;
+    this.isonLimiter = null;
+    this.clickSynth = null;
+    this.beatSynth = null;
   }
 
   private practicing = false;
@@ -191,12 +467,15 @@ export class AudioService {
     startAt: PlaybackSequenceEvent | undefined,
     practiceLoop?: boolean,
   ) {
+    this.setInstrument(options.instrument);
     const { synth, isonSynth } = await this.initializeAudio();
 
     this.stop();
 
     this.currentEvent = null;
     this.mode = options.mode;
+    this.melodyVolume = options.volumeMelody;
+    this.isonVolume = options.volumeIson;
     synth.volume.value = options.volumeMelody;
     isonSynth.volume.value = options.volumeIson;
     const clicks = this.getClickSynths();
@@ -223,15 +502,15 @@ export class AudioService {
 
           const { melody, ison, unison } = selectTracks(event, this.mode);
           if (melody != null && Number.isFinite(melody)) {
-            synth.triggerAttackRelease(melody, event.duration, time);
+            this.synth?.triggerAttackRelease(melody, event.duration, time);
           }
           if (ison != null && Number.isFinite(ison)) {
             if (ison === 0) {
               if (this.currentIsonFrequency !== 0) {
-                isonSynth.triggerRelease(time);
+                this.isonSynth?.triggerRelease(time);
               }
             } else if (unison || ison !== this.currentIsonFrequency) {
-              isonSynth.triggerAttack(ison, time);
+              this.isonSynth?.triggerAttack(ison, time);
             }
             this.currentIsonFrequency = unison ? -1 : ison;
           }
@@ -456,7 +735,10 @@ export class AudioService {
     });
   }
 
-  async playTestTone(frequency: number) {
+  async playTestTone(frequency: number, instrument?: PlaybackInstrument) {
+    if (instrument !== undefined) {
+      this.setInstrument(instrument);
+    }
     const { synth } = await this.initializeAudio();
 
     synth.volume.value = 0;

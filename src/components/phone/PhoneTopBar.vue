@@ -11,6 +11,7 @@ import {
   PhFileAudio,
   PhFilePdf,
   PhFilePlus,
+  PhFileVideo,
   PhFloppyDisk,
   PhFolderOpen,
   PhGear,
@@ -22,12 +23,14 @@ import {
   PhMagnifyingGlassPlus,
   PhPrinter,
   PhScissors,
+  PhSelection,
   PhSelectionAll,
   PhX,
 } from '@phosphor-icons/vue';
 
 import {
   DropdownMenu,
+  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
@@ -52,13 +55,17 @@ defineProps<{
   selectedId: string;
   canUndo: boolean;
   canRedo: boolean;
+  reflow: boolean;
 }>();
 
 const emit = defineEmits<{
   (event: 'select-document', id: string): void;
+  (event: 'update:reflow', enabled: boolean): void;
+  (event: 'select-range'): void;
   (event: 'import-pdf'): void;
   (event: 'export-pdf'): void;
   (event: 'export-mp3'): void;
+  (event: 'export-mp4'): void;
 }>();
 
 const libraryHome = useLibraryHome();
@@ -132,6 +139,10 @@ const itemClass = 'min-h-11 gap-3 text-sm';
         <DropdownMenuItem :class="itemClass" @select="emit('export-mp3')">
           <PhFileAudio />
           {{ $t(($) => $.toolbar.mp3.export, { ns: 'toolbar' }) }}
+        </DropdownMenuItem>
+        <DropdownMenuItem :class="itemClass" @select="emit('export-mp4')">
+          <PhFileVideo />
+          {{ $t(($) => $.toolbar.mp4.export, { ns: 'toolbar' }) }}
         </DropdownMenuItem>
         <DropdownMenuItem :class="itemClass" @select="emit('export-pdf')">
           <PhPrinter />
@@ -233,8 +244,16 @@ const itemClass = 'min-h-11 gap-3 text-sm';
           <PhDotsThreeVertical class="size-6" />
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" class="w-60">
+      <DropdownMenuContent align="end" class="w-64">
+        <DropdownMenuCheckboxItem
+          class="min-h-11 text-sm"
+          :model-value="reflow"
+          @update:model-value="emit('update:reflow', $event === true)"
+        >
+          {{ $t(($) => $.toolbar.phone.reflow, { ns: 'toolbar' }) }}
+        </DropdownMenuCheckboxItem>
         <DropdownMenuItem
+          v-if="!reflow"
           :class="itemClass"
           @select="zoom({ type: 'fit', mode: 'page-width' })"
         >
@@ -256,6 +275,12 @@ const itemClass = 'min-h-11 gap-3 text-sm';
           {{ $t(($) => $.menu.view.zoom.zoomOut, { ns: 'menu' }) }}
         </DropdownMenuItem>
         <DropdownMenuSeparator />
+        <DropdownMenuItem :class="itemClass" @select="emit('select-range')">
+          <PhSelection />
+          {{
+            $t(($) => $.dialog.playbackSettings.selectRange, { ns: 'dialog' })
+          }}
+        </DropdownMenuItem>
         <DropdownMenuItem
           :class="itemClass"
           @select="send(IpcMainChannels.FileMenuCut)"

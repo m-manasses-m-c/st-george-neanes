@@ -183,7 +183,19 @@
     "empty": "Tidak ada not untuk diekspor.",
     "failed": "Ekspor MP3 gagal."
   },
+  "mp4": {
+    "export": "Ekspor video partitur sebagai MP4",
+    "rendering": "Membuat MP4… {{percent}}%",
+    "failed": "Ekspor MP4 gagal."
+  },
   "interpretation": {
+    "exported": "Aturan diekspor",
+    "exportFailed": "Aturan tidak dapat diekspor.",
+    "imported": "Aturan diimpor",
+    "importedInPane": "Temukan di panel Interpretasi: {{names}}",
+    "renameFile": "Ganti nama kumpulan aturan",
+    "deleteFile": "Hapus kumpulan aturan",
+    "deleteFileConfirm": "Partitur yang memakai kumpulan aturan ini akan memutar nada tertulis. Tindakan ini tidak dapat dibatalkan.",
     "copyActive": "Salin aturan aktif ke berkas baru",
     "newFile": "Kumpulan aturan baru",
     "file": "Aturan interpretasi",
@@ -251,7 +263,8 @@
     "lineBreak": "Ganti baris",
     "pageBreak": "Ganti halaman",
     "delete": "Hapus",
-    "close": "Tutup"
+    "close": "Tutup",
+    "reflow": "Sesuaikan baris dengan layar"
   },
   "library": {
     "library": "Pustaka",

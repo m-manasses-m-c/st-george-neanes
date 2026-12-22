@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
-import { MartyriaElement, NoteElement } from '@/models/Element';
+import {
+  EmptyElement,
+  MartyriaElement,
+  ModeKeyElement,
+  NoteElement,
+  RichTextBoxElement,
+  TextBoxElement,
+} from '@/models/Element';
 import { Fthora, QuantitativeNeume } from '@/models/Neumes';
 import { ScaleNote } from '@/models/Scales';
 import {
@@ -13,6 +20,7 @@ import {
   createNoteUpdateCommand,
   getFthoraChange,
   getMartyriaAlignmentChange,
+  hasPrecedingPitchContext,
 } from './elementEditing';
 
 const families = [
@@ -184,4 +192,49 @@ describe('musical editing rules', () => {
       expect(martyria.quantitativeNeume).toBe(QuantitativeNeume.Oligon);
     },
   );
+});
+
+describe('hasPrecedingPitchContext', () => {
+  it('returns false when no mode key or earlier martyria precedes the index', () => {
+    const elements = [
+      new TextBoxElement(),
+      new NoteElement(),
+      new EmptyElement(),
+    ];
+    expect(hasPrecedingPitchContext(elements, 0)).toBe(false);
+    expect(hasPrecedingPitchContext(elements, 1)).toBe(false);
+    expect(hasPrecedingPitchContext(elements, 2)).toBe(false);
+  });
+
+  it('returns false when only a rhythm-only mode key precedes the index', () => {
+    const key = new ModeKeyElement();
+    key.rhythmOnly = true;
+    const elements = [key, new EmptyElement()];
+    expect(hasPrecedingPitchContext(elements, 1)).toBe(false);
+  });
+
+  it('returns true after a pitched mode key, rich-text mode change, or earlier martyria', () => {
+    const key = new ModeKeyElement();
+    expect(hasPrecedingPitchContext([key, new EmptyElement()], 1)).toBe(true);
+
+    const rich = new RichTextBoxElement();
+    rich.modeChange = true;
+    expect(hasPrecedingPitchContext([rich, new EmptyElement()], 1)).toBe(true);
+
+    const martyria = new MartyriaElement();
+    expect(
+      hasPrecedingPitchContext(
+        [martyria, new NoteElement(), new EmptyElement()],
+        2,
+      ),
+    ).toBe(true);
+    // The starting martyria itself still has no preceding pitch context.
+    expect(hasPrecedingPitchContext([martyria, new NoteElement()], 0)).toBe(
+      false,
+    );
+  });
+
+  it('always returns true on a footnote staff', () => {
+    expect(hasPrecedingPitchContext([new EmptyElement()], 0, true)).toBe(true);
+  });
 });

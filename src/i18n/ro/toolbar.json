@@ -183,7 +183,19 @@
     "empty": "Nu există note de exportat.",
     "failed": "Exportul MP3 a eșuat."
   },
+  "mp4": {
+    "export": "Exportă partitura ca video MP4",
+    "rendering": "Se creează fișierul MP4… {{percent}}%",
+    "failed": "Exportul MP4 a eșuat."
+  },
   "interpretation": {
+    "exported": "Regulile au fost exportate",
+    "exportFailed": "Regulile nu au putut fi exportate.",
+    "imported": "Regulile au fost importate",
+    "importedInPane": "Le găsiți în panoul Interpretare: {{names}}",
+    "renameFile": "Redenumește setul de reguli",
+    "deleteFile": "Șterge setul de reguli",
+    "deleteFileConfirm": "Partiturile care folosesc acest set vor reda notele scrise. Acțiunea nu poate fi anulată.",
     "copyActive": "Copiază regulile active într-un fișier nou",
     "newFile": "Set nou de reguli",
     "file": "Reguli de interpretare",
@@ -251,7 +263,8 @@
     "lineBreak": "Sfârșit de rând",
     "pageBreak": "Sfârșit de pagină",
     "delete": "Ștergere",
-    "close": "Închidere"
+    "close": "Închidere",
+    "reflow": "Adaptează rândurile la ecran"
   },
   "library": {
     "library": "Bibliotecă",

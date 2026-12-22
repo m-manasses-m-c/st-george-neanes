@@ -2,7 +2,8 @@
   <div
     class="mode-key-container"
     :style="style"
-    @click="$emit('select-single')"
+    @click.exact="$emit('select-single')"
+    @click.shift.exact="$emit('select-range')"
   >
     <span v-if="element.rhythmOnly" class="rhythm-only">
       <PhMetronome class="rhythm-only-icon" />
@@ -88,7 +89,7 @@ import { NeumeMappingService } from '@/services/NeumeMappingService';
 import { TextMeasurementService } from '@/services/TextMeasurementService';
 import { withZoom } from '@/utils/withZoom';
 
-defineEmits(['select-single']);
+defineEmits(['select-single', 'select-range']);
 const props = defineProps({
   element: {
     type: Object as PropType<ModeKeyElement>,

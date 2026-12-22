@@ -8,7 +8,7 @@ import {
   PhX,
   PhXCircle,
 } from '@phosphor-icons/vue';
-import { createReusableTemplate } from '@vueuse/core';
+import { createReusableTemplate, useLocalStorage } from '@vueuse/core';
 import { getFontEmbedCSS, toPng } from 'html-to-image';
 import i18next from 'i18next';
 import { useTranslation } from 'i18next-vue';
@@ -61,6 +61,7 @@ import ParagraphStylesDialog from '@/components/ParagraphStylesDialog.vue';
 import PhoneBottomNav from '@/components/phone/PhoneBottomNav.vue';
 import PhoneInsertGrid from '@/components/phone/PhoneInsertGrid.vue';
 import PhonePlaybackBar from '@/components/phone/PhonePlaybackBar.vue';
+import PhoneSelectionBar from '@/components/phone/PhoneSelectionBar.vue';
 import type { PhoneEditTab, PhoneTab } from '@/components/phone/phoneTab';
 import PhoneTopBar from '@/components/phone/PhoneTopBar.vue';
 import PlaybackSettingsDialog from '@/components/PlaybackSettingsDialog.vue';
@@ -115,6 +116,11 @@ import {
 } from '@/composables/useRichTextEditorRegistry';
 import { useRichTextFootnotes } from '@/composables/useRichTextFootnotes';
 import { useRuleset } from '@/composables/useRuleset';
+import {
+  canPasteIntoScoreSelection,
+  planRangePasteOperation,
+  useScoreDragSelection,
+} from '@/composables/useScoreDragSelection';
 import { useScoreRendering } from '@/composables/useScoreRendering';
 import { useStaffEditingContext } from '@/composables/useStaffEditingContext';
 import { useStaffLyrics } from '@/composables/useStaffLyrics';
@@ -236,6 +242,7 @@ import {
   AudioServiceEventNames,
   AudioState,
 } from '@/services/audio/AudioService';
+import type { PlaybackInstrument } from '@/services/audio/Instruments';
 import {
   type InterpretationRule,
   toInterpretationSign,
@@ -260,6 +267,7 @@ import {
   createNoteUpdateCommand,
   getFthoraChange,
   getMartyriaAlignmentChange,
+  hasPrecedingPitchContext,
 } from '@/services/elementEditing';
 import { fontCatalog } from '@/services/FontCatalog';
 import {
@@ -291,13 +299,24 @@ import {
 } from '@/services/library/LibraryStore';
 import { createParagraphStyleUpdateCommands } from '@/services/paragraphStyles';
 import {
+  PlaybackScrollTracker,
+  scrollPlayingElementIntoView,
+} from '@/services/playbackScroll';
+import {
   classifyRecoveryCandidates,
   getRecoveryCandidateGroupRecoveryIds,
   getRecoveryCandidateSiblingRecoveryIds,
 } from '@/services/recovery/recoveryCandidates';
 import { getBundledFontLoadDescriptors } from '@/services/rendering/fontReadiness';
+import {
+  createReflowPageSetup,
+  getContentBottom,
+  ReflowHeights,
+  withPageSetup,
+} from '@/services/rendering/phoneReflow';
 import type { ScoreRenderSnapshot } from '@/services/rendering/scoreRenderSnapshot';
 import type { LiveLayoutOutcome } from '@/services/rendering/settleWorkspace';
+import type { MeasuredTextBox } from '@/services/rendering/textBoxMeasurement';
 import { assertVisualExportFits } from '@/services/rendering/visualExportValidation';
 import { needsFootnoteSettlement } from '@/services/rendering/workspaceLayoutSettlement';
 import { SaveService } from '@/services/SaveService';
@@ -724,6 +743,18 @@ const inspectorContext = computed<InspectorContext>(() => {
   return { kind: 'none' };
 });
 
+const canSelectedMartyriaAuto = computed(() => {
+  if (inspectorContext.value.kind !== 'martyria') {
+    return true;
+  }
+  const index = activeElements.value.indexOf(inspectorContext.value.element);
+  return hasPrecedingPitchContext(
+    activeElements.value,
+    index < 0 ? 0 : index,
+    !isMainStaff.value,
+  );
+});
+
 const selectedWorkspaceId = computed({
   get: () => {
     return selectedWorkspace.value.id;
@@ -755,6 +786,7 @@ const selectedWorkspace = computed({
       selectedWorkspace.value.scrollTop = pageBackgroundElement.scrollTop;
     }
 
+    cancelDragSelection();
     const previous = selectedWorkspaceValue.value;
     selectedWorkspaceValue.value = value;
     observeSelectedHistory();
@@ -798,6 +830,41 @@ const score = computed(() => {
 });
 const settleFootnoteReferences = computed(() =>
   needsFootnoteSettlement(score.value),
+);
+
+// Phones wrap the score to the screen instead of shrinking a printed page.
+// Only the view changes. Saving, printing and exports keep the real page.
+const phoneLayout = usePhoneLayout();
+const phoneReflow = useLocalStorage('phoneReflow', true);
+const phoneReflowScale = useLocalStorage('phoneReflowScale', 1);
+const pageLayoutForced = ref(false);
+const scoreAreaWidth = ref(0);
+const reflowTallestBox = ref(0);
+const reflowHeights = new ReflowHeights();
+const reflowPageHeights = new WeakMap<Page, number>();
+const reflowWidth = computed(() =>
+  phoneLayout.value &&
+  phoneReflow.value &&
+  !printMode.value &&
+  !pageLayoutForced.value &&
+  scoreAreaWidth.value > 0
+    ? scoreAreaWidth.value / phoneReflowScale.value
+    : null,
+);
+const reflowActive = computed(
+  () => reflowWidth.value !== null && !settleFootnoteReferences.value,
+);
+const viewScore = computed(() =>
+  reflowActive.value
+    ? withPageSetup(
+        score.value,
+        createReflowPageSetup(
+          score.value,
+          reflowWidth.value!,
+          reflowTallestBox.value,
+        ),
+      )
+    : score.value,
 );
 const { textBoxes: liveLayoutMeasurement } = useWorkspaceMeasurements();
 const liveTextBoxMeasurement = liveLayoutMeasurement.pending;
@@ -1197,7 +1264,7 @@ function reloadDeveloperPaneDiagnostics() {
 }
 
 const overlayDiagnosticsContext = computed<OverlayDiagnosticsContext>(() =>
-  LayoutService.createOverlayDiagnosticsContext(score.value.pageSetup),
+  LayoutService.createOverlayDiagnosticsContext(viewScore.value.pageSetup),
 );
 
 const selectedElementOverlayDiagnostics =
@@ -1211,7 +1278,7 @@ const selectedElementOverlayDiagnostics =
     return LayoutService.getElementOverlayDiagnostics(
       element,
       developerNextElementOnLine.value,
-      score.value.pageSetup,
+      viewScore.value.pageSetup,
       overlayDiagnosticsContext.value,
     );
   });
@@ -1475,25 +1542,27 @@ const hasUnsavedChanges = computed(
 );
 
 function getPageStyle(page: Page) {
+  const { pageSetup } = viewScore.value;
+  const pageHeight = reflowActive.value
+    ? (reflowPageHeights.get(toRaw(page)) ?? pageSetup.pageHeight)
+    : pageSetup.pageHeight;
   return {
-    minWidth: withZoom(score.value.pageSetup.pageWidth),
-    maxWidth: withZoom(score.value.pageSetup.pageWidth),
-    width: withZoom(score.value.pageSetup.pageWidth),
-    height: withZoom(score.value.pageSetup.pageHeight),
-    minHeight: withZoom(score.value.pageSetup.pageHeight),
-    maxHeight: withZoom(score.value.pageSetup.pageHeight),
+    minWidth: withZoom(pageSetup.pageWidth),
+    maxWidth: withZoom(pageSetup.pageWidth),
+    width: withZoom(pageSetup.pageWidth),
+    height: withZoom(pageHeight),
+    minHeight: withZoom(pageHeight),
+    maxHeight: withZoom(pageHeight),
     overflow: page.footnoteOverflow ? 'visible' : undefined,
     marginBottom: page.footnoteOverflow
-      ? withZoom(
-          page.footnoteOverflowBottom - score.value.pageSetup.pageHeight + 20,
-        )
+      ? withZoom(page.footnoteOverflowBottom - pageHeight + 20)
       : undefined,
   } as StyleValue;
 }
 
 const pageVisibilityIntersection = computed(() => {
   // look ahead/behind 1 page
-  const margin = score.value.pageSetup.pageHeight * zoom.value;
+  const margin = viewScore.value.pageSetup.pageHeight * zoom.value;
 
   return {
     root: pageBackgroundRef.value,
@@ -1625,11 +1694,12 @@ if (isDevelopment.value) {
 watch(zoom, () => {
   document.documentElement.style.setProperty('--zoom', zoom.value.toString());
 });
+watch(zoomFitMode, commitReflowZoom);
 
 watch(
   () => [
     zoomFitMode.value,
-    score.value.pageSetup.pageWidth,
+    viewScore.value.pageSetup.pageWidth,
     score.value.pageSetup.pageHeight,
     score.value.pageSetup.innerPageWidth,
     score.value.pageSetup.leftMargin,
@@ -1832,8 +1902,10 @@ onMounted(() => {
 
   if (pageBackgroundRef.value != null) {
     observePageBackgroundResize(pageBackgroundRef.value, () => {
+      updateScoreAreaWidth();
       throttled.onEditorViewportResize();
     });
+    updateScoreAreaWidth();
   }
 
   if (workspaceTabStripRef.value != null) {
@@ -2119,7 +2191,7 @@ async function initialize() {
 }
 
 const { resolvedDefaultLyricsStyle, getResolvedMarginsForPage } =
-  useScoreRendering(score, zoom);
+  useScoreRendering(viewScore, zoom);
 
 // On touch screens the lyrics pane handles text entry. A tap under a note
 // selects that note without opening the system keyboard.
@@ -2134,6 +2206,7 @@ const pageInteraction = computed(() => ({
   selectedAnnotationElement: selectedWorkspace.value.selectedAnnotationElement,
   selectedAlternateLineElement:
     selectedWorkspace.value.selectedAlternateLineElement,
+  isDragSelecting: isDragSelecting.value,
   isLyricsLocked: (element: ScoreElement) =>
     (selectThroughLyrics.value && element instanceof NoteElement) ||
     (staffForElement(element)?.lyrics.locked ?? true),
@@ -2142,8 +2215,65 @@ const pickingRangeEnd = ref(false);
 watch(selectedElement, () => {
   pickingRangeEnd.value = false;
 });
+
+// Click and drag selects a run of neumes with a mouse or pen. Touch drags keep
+// scrolling the score.
+let selectionBeforeDrag: {
+  element: ScoreElement | null;
+  range: ScoreElementSelectionRange | null;
+} = { element: null, range: null };
+const {
+  isDragging: isDragSelecting,
+  marqueeStyle,
+  onPointerDown: onScoreDragPointerDown,
+  cancelDrag: cancelDragSelection,
+} = useScoreDragSelection({
+  containerRef: pageBackgroundRef,
+  isDisabled: () =>
+    dialogOpen.value || printMode.value || pickingRangeEnd.value,
+  isRtl: () => score.value.pageSetup.melkiteRtl,
+  onDragStart: () => {
+    selectionBeforeDrag = {
+      element: selectedElement.value,
+      range: selectionRange.value,
+    };
+  },
+  onSelectRange: (range, staffId) => {
+    const elements = getStaffElements(staffId);
+    activateContent(elements[range.start]);
+    selectedElement.value = null;
+    selectedLyrics.value = null;
+    selectedHeaderFooterElement.value = null;
+    selectionRange.value = { ...range };
+  },
+  onSelectSingle: (index, staffId) => {
+    selectedElement.value = getStaffElements(staffId)[index];
+  },
+  onClearRange: () => {
+    selectionRange.value = null;
+  },
+  onCancel: () => {
+    if (selectionBeforeDrag.element != null) {
+      selectedElement.value = selectionBeforeDrag.element;
+    } else {
+      selectionRange.value = selectionBeforeDrag.range;
+    }
+  },
+});
+
+function getStaffElements(staffId: string) {
+  return staffId === ''
+    ? score.value.staff.elements
+    : score.value.footnotes.find((footnote) => footnote.id === staffId)!.staff
+        .elements;
+}
+
 const pageHandlers: ScorePageHandlers = {
   selectElement: (element) => {
+    if (phoneSelecting.value) {
+      extendPhoneSelection(element);
+      return;
+    }
     if (
       pickingRangeEnd.value &&
       element.elementType === ElementType.Note &&
@@ -2307,7 +2437,7 @@ function formatDeveloperCollisionBoxes(
 
 function getDeveloperPageBox(element: ScoreElement, box: ElementOverlayBox) {
   const elementLeft = rtl.value
-    ? score.value.pageSetup.pageWidth - element.x - element.width
+    ? viewScore.value.pageSetup.pageWidth - element.x - element.width
     : element.x;
 
   return {
@@ -3386,36 +3516,90 @@ function addAutoMartyria(alignRight?: boolean, note?: Note) {
   }
 
   switch (entryMode.value) {
-    case EntryMode.Auto:
+    case EntryMode.Auto: {
       moveRight();
+      const insertionIndex = selectedElementIndex.value;
+      if (
+        note == null &&
+        !hasPrecedingPitchContext(
+          activeElements.value,
+          insertionIndex,
+          !isMainStaff.value,
+        )
+      ) {
+        element.auto = false;
+      }
 
       if (isLastElement(selectedElement.value)) {
-        addScoreElement(element, selectedElementIndex.value);
+        addScoreElement(element, insertionIndex);
         selectedElement.value = element;
       } else {
         if (selectedElement.value.elementType != ElementType.Martyria) {
-          selectedElement.value = switchToMartyria(selectedElement.value);
+          selectedElement.value = switchToMartyria(
+            selectedElement.value,
+            element,
+          );
         }
       }
       break;
-    case EntryMode.Insert:
-      if (isLastElement(selectedElement.value)) {
-        addScoreElement(element, selectedElementIndex.value);
-      } else {
-        addScoreElement(element, selectedElementIndex.value + 1);
+    }
+    case EntryMode.Insert: {
+      const insertionIndex = isLastElement(selectedElement.value)
+        ? selectedElementIndex.value
+        : selectedElementIndex.value + 1;
+      if (
+        note == null &&
+        !hasPrecedingPitchContext(
+          activeElements.value,
+          insertionIndex,
+          !isMainStaff.value,
+        )
+      ) {
+        element.auto = false;
       }
+      addScoreElement(element, insertionIndex);
       selectedElement.value = element;
       break;
-    case EntryMode.Edit:
+    }
+    case EntryMode.Edit: {
+      const insertionIndex = selectedElementIndex.value;
+      if (
+        note == null &&
+        !hasPrecedingPitchContext(
+          activeElements.value,
+          insertionIndex,
+          !isMainStaff.value,
+        )
+      ) {
+        element.auto = false;
+      }
       if (isLastElement(selectedElement.value)) {
-        addScoreElement(element, selectedElementIndex.value);
+        addScoreElement(element, insertionIndex);
+        if (!element.auto) {
+          selectedElement.value = element;
+        }
       } else if (selectedElement.value.elementType != ElementType.Martyria) {
-        selectedElement.value = switchToMartyria(selectedElement.value);
+        selectedElement.value = switchToMartyria(
+          selectedElement.value,
+          element,
+        );
       }
       break;
+    }
   }
 
   save();
+}
+
+function addMartyriaFromPhone() {
+  addAutoMartyria();
+  if (
+    phoneLayout.value &&
+    selectedElement.value?.elementType === ElementType.Martyria &&
+    !(selectedElement.value as MartyriaElement).auto
+  ) {
+    phoneEditTab.value = 'selected';
+  }
 }
 
 function addTempo(neume: TempoSign) {
@@ -3660,10 +3844,12 @@ function toggleLineBreak(lineBreakType: LineBreakType | null) {
   }
 }
 
-function switchToMartyria(element: ScoreElement) {
+function switchToMartyria(
+  element: ScoreElement,
+  newElement = new MartyriaElement(),
+) {
   const index = activeElements.value.indexOf(element);
 
-  const newElement = new MartyriaElement();
   newElement.copyBreakStateFrom(element);
 
   replaceScoreElement(newElement, index);
@@ -4121,8 +4307,10 @@ function onPageBackgroundTouchMove(event: TouchEvent) {
 }
 
 function onPageBackgroundTouchEnd(event: TouchEvent) {
-  if (event.touches.length < 2) {
+  if (pinch !== null && event.touches.length < 2) {
     pinch = null;
+    // The last pinch frame may still be waiting to change the zoom.
+    requestAnimationFrame(commitReflowZoom);
   }
 }
 
@@ -5074,8 +5262,13 @@ const canCutCopySelected = computed(
   () => getSelectedNonEmptyElements().length > 0,
 );
 
-const canPasteSelected = computed(
-  () => clipboard.value.elements.length > 0 && selectedElement.value != null,
+const canPasteSelected = computed(() =>
+  canPasteIntoScoreSelection({
+    clipboardLength: clipboard.value.elements.length,
+    selectedElementIndex:
+      selectedElement.value == null ? -1 : selectedElementIndex.value,
+    selectionRange: selectionRange.value,
+  }),
 );
 
 const canSelectAllElements = computed(() =>
@@ -5209,7 +5402,12 @@ function onPasteScoreElements(includeLyrics: boolean) {
     toast.error(t(($) => $.menu.footnotes.nested, { ns: 'menu' }));
     return;
   }
-  if (clipboard.value.elements.length > 0 && selectedElement.value != null) {
+  if (clipboard.value.elements.length === 0) {
+    return;
+  }
+  if (selectionRange.value != null) {
+    onPasteScoreElementsOverRange(includeLyrics, selectionRange.value);
+  } else if (selectedElement.value != null) {
     switch (entryMode.value) {
       case EntryMode.Insert:
         onPasteScoreElementsInsert(includeLyrics);
@@ -5224,15 +5422,46 @@ function onPasteScoreElements(includeLyrics: boolean) {
   }
 }
 
+// Pasting over several selected neumes replaces them, whatever the entry mode.
+function onPasteScoreElementsOverRange(
+  includeLyrics: boolean,
+  range: ScoreElementSelectionRange,
+) {
+  const plan = planRangePasteOperation({
+    elements: activeElements.value,
+    selectionRange: range,
+    clipboardLength: clipboard.value.elements.length,
+  });
+  if (plan === null) {
+    return;
+  }
+  insertClipboardElements(
+    includeLyrics,
+    plan.insertAtIndex,
+    removalCommands(
+      plan.removalIndices.map((index) => activeElements.value[index]),
+    ),
+  );
+}
+
 function onPasteScoreElementsInsert(includeLyrics: boolean) {
-  if (selectedElement.value == null || clipboard.value.elements.length === 0) {
+  if (selectedElement.value == null) {
     return;
   }
 
-  const insertAtIndex = isLastElement(selectedElement.value)
-    ? selectedElementIndex.value
-    : selectedElementIndex.value + 1;
+  insertClipboardElements(
+    includeLyrics,
+    isLastElement(selectedElement.value)
+      ? selectedElementIndex.value
+      : selectedElementIndex.value + 1,
+  );
+}
 
+function insertClipboardElements(
+  includeLyrics: boolean,
+  insertAtIndex: number,
+  commandsBefore: Command[] = [],
+) {
   const clipboardParagraphStyles =
     collectClipboardParagraphStylesForPaste(includeLyrics);
   const { importedParagraphStyles, styleIdRemap } =
@@ -5245,7 +5474,10 @@ function onPasteScoreElementsInsert(includeLyrics: boolean) {
     includeLyrics,
     styleIdRemap,
   );
-  const commands: Command[] = footnotePasteCommands(footnotes);
+  const commands: Command[] = [
+    ...commandsBefore,
+    ...footnotePasteCommands(footnotes),
+  ];
 
   if (importedParagraphStyles.length > 0) {
     commands.push(
@@ -5891,14 +6123,156 @@ function publishAndSettleLayout(preserveLyricDraft: boolean) {
   // Always publish a layout immediately. Settlement only refines it.
   const workspace = toRaw(selectedWorkspace.value);
   const lyricSelection = captureSelectedLyricSelection(preserveLyricDraft);
-  publishLayout(
-    LayoutService.processPages(workspace, layoutOptions()),
-    null,
-    lyricSelection,
-  );
+  publishLayout(layoutView(workspace), null, lyricSelection);
   liveLayout.refresh(workspace);
 
   persistLayoutRecovery();
+}
+
+function layoutView(workspace: Workspace) {
+  if (!reflowActive.value) {
+    return LayoutService.processPages(workspace, layoutOptions());
+  }
+  const pageSetup = toRaw(viewScore.value.pageSetup);
+  return reflowHeights.apply(workspace.score, () => {
+    const reflowed = LayoutService.processPages(
+      {
+        score: withPageSetup(workspace.score, pageSetup),
+        get nextId() {
+          return workspace.nextId;
+        },
+      },
+      layoutOptions(),
+    );
+    for (const page of reflowed) {
+      reflowPageHeights.set(page, getContentBottom(page, pageSetup));
+    }
+    return reflowed;
+  });
+}
+
+// The first visible element and where it is, so that wrapping the score again
+// keeps the same music on screen.
+function captureReadingPosition() {
+  const container = pageBackgroundRef.value;
+  const top = container?.getBoundingClientRect().top;
+  const box =
+    top === undefined
+      ? undefined
+      : [...container!.querySelectorAll<HTMLElement>('.element-box')].find(
+          (candidate) => candidate.getBoundingClientRect().bottom > top + 1,
+        );
+  const index = Number(box?.dataset.scoreElementIndex);
+  if (box === undefined || box.dataset.scoreStaffId !== '' || index === 0) {
+    return null;
+  }
+  return {
+    element: score.value.staff.elements[index],
+    offset: box.getBoundingClientRect().top - top!,
+  };
+}
+
+function restoreReadingPosition(
+  position: ReturnType<typeof captureReadingPosition>,
+) {
+  if (position === null) {
+    return;
+  }
+  void nextTick(() => {
+    const container = pageBackgroundRef.value;
+    const page = pagesRef.value?.[position.element.page - 1];
+    if (container && page) {
+      const pageTop =
+        page.getBoundingClientRect().top -
+        container.getBoundingClientRect().top +
+        container.scrollTop;
+      container.scrollTop =
+        pageTop + position.element.y * zoom.value - position.offset;
+    }
+  });
+}
+
+watch(
+  reflowWidth,
+  () => {
+    if (isLoading.value) {
+      return;
+    }
+    const position = captureReadingPosition();
+    save();
+    if (reflowActive.value) {
+      zoomFitMode.value = 'page-width';
+      performZoomToFit();
+    }
+    restoreReadingPosition(position);
+  },
+  { flush: 'sync' },
+);
+
+function updateScoreAreaWidth() {
+  const element = pageBackgroundRef.value;
+  // The score has no width while the home page covers it.
+  if (element != null && element.clientWidth > 0) {
+    const style = getComputedStyle(element);
+    scoreAreaWidth.value =
+      element.clientWidth -
+      parseFloat(style.paddingLeft) -
+      parseFloat(style.paddingRight);
+  }
+}
+
+// After a pinch or a zoom command, wrap the lines to the screen at that size.
+function commitReflowZoom() {
+  if (reflowActive.value && pinch === null && zoomFitMode.value === null) {
+    phoneReflowScale.value = clamp(zoom.value, 0.6, 3);
+    zoomFitMode.value = 'page-width';
+    void nextTick(performZoomToFit);
+  }
+}
+
+function setPhoneReflow(enabled: boolean) {
+  phoneReflow.value = enabled;
+  zoomFitMode.value = 'page-width';
+  void nextTick(performZoomToFit);
+}
+
+function getReflowHeight(element: MeasuredTextBox) {
+  return reflowHeights.get(element);
+}
+
+function updateReflowHeight(element: MeasuredTextBox, height: number) {
+  if (reflowHeights.set(element, height)) {
+    reflowTallestBox.value = Math.max(reflowTallestBox.value, height);
+    saveDebounced();
+  }
+}
+
+// Keeps a height measured at the phone's width out of the score itself.
+function takeReflowHeight<T extends MeasuredTextBox>(
+  element: T,
+  newValues: Partial<T>,
+): Partial<T> {
+  const { height, ...rest } = newValues;
+  if (!reflowActive.value || height === undefined) {
+    return newValues;
+  }
+  updateReflowHeight(element, height);
+  return rest as Partial<T>;
+}
+
+// Runs an export with the score's own pages instead of the phone's lines.
+async function withPageLayout<T>(run: () => Promise<T>) {
+  pageLayoutForced.value = true;
+  try {
+    // Pages that were never on screen still have unmeasured text boxes. Mount
+    // them all and let the boxes report their height at the page's width.
+    pages.value.forEach((page) => (page.isVisible = true));
+    await nextTick();
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    return await run();
+  } finally {
+    pageLayoutForced.value = false;
+  }
 }
 
 function publishLayout(
@@ -7149,6 +7523,11 @@ function updateRichTextBox(
     }
   }
 
+  newValues = takeReflowHeight(element, newValues);
+  if (Object.keys(newValues).length === 0) {
+    return;
+  }
+
   // Measured height is a cache, not a content edit or undo step.
   if (Object.keys(newValues).length === 1 && newValues.height !== undefined) {
     element.height = newValues.height;
@@ -7237,6 +7616,11 @@ function updateRichTextBoxHeight(element: RichTextBoxElement, height: number) {
   if (settleFootnoteReferences.value) {
     return;
   }
+  if (reflowActive.value) {
+    richTextBoxCalculationCount.value++;
+    updateReflowHeight(element, height);
+    return;
+  }
   // The height could be updated by many rich text box elements at once
   // (e.g. if PageSetup changes) so we debounce the save.
   element.height = height;
@@ -7248,6 +7632,11 @@ function updateTextBox(
   element: TextBoxElement,
   newValues: Partial<TextBoxElement>,
 ) {
+  newValues = takeReflowHeight(element, newValues);
+  if (Object.keys(newValues).length === 0) {
+    return;
+  }
+
   // Measured height is a cache, not a content edit or undo step.
   if (Object.keys(newValues).length === 1 && newValues.height !== undefined) {
     if (settleFootnoteReferences.value) {
@@ -7276,6 +7665,11 @@ function resumeLayoutAfterTextBlur() {
 
 function updateTextBoxHeight(element: TextBoxElement, height: number) {
   if (settleFootnoteReferences.value) {
+    return;
+  }
+  if (reflowActive.value) {
+    textBoxCalculationCount.value++;
+    updateReflowHeight(element, height);
     return;
   }
   // The height could be updated by many text box elements at once
@@ -8297,7 +8691,7 @@ function performZoomToFit() {
     parseFloat(computedStyle.paddingTop) -
     parseFloat(computedStyle.paddingBottom);
 
-  const pageSetup = score.value.pageSetup;
+  const pageSetup = viewScore.value.pageSetup;
   const zoomForPageWidth = availableWidth / pageSetup.pageWidth;
   const fitZoom =
     mode === 'text-width'
@@ -8345,7 +8739,7 @@ function alignZoomFitScroll(mode: ZoomFitMode, zoomValue: number) {
     pageBackgroundElement.scrollLeft =
       mode === 'text-width'
         ? resolvePageMargins(
-            score.value.pageSetup,
+            viewScore.value.pageSetup,
             getCurrentPhysicalPageNumber(),
           ).contentLeft * zoomValue
         : 0;
@@ -8390,7 +8784,6 @@ watch(practiceLoop, (enabled) => audioService.setPracticeLoop(enabled));
 // Phone layout: a separate interface for small touch screens. The score
 // fills the screen, playback sits at the bottom, and the side panes open one
 // at a time as a sheet chosen from the bottom tabs.
-const phoneLayout = usePhoneLayout();
 const [DefineContextualToolbar, ReuseContextualToolbar] =
   createReusableTemplate();
 const phoneTab = ref<PhoneTab>('score');
@@ -8441,12 +8834,129 @@ const hasContextualToolbar = computed(() =>
 // Selections made by the app itself (opening a file, jumping to a lesson
 // unit, playback) do not, so only a selection right after a tap counts.
 let phoneScoreTapTime = -Infinity;
-function onPhoneScorePointerDown() {
+function onPhoneScorePointerDown(event: PointerEvent) {
   phoneScoreTapTime = performance.now();
+  cancelPhoneLongPress();
+  phonePressIsOnNeume.value = false;
+  if (!phoneLayout.value || !event.isPrimary) {
+    return;
+  }
+  const element = getPressedNeume(event);
+  if (element === null) {
+    return;
+  }
+  phonePressIsOnNeume.value = true;
+  phoneLongPress = {
+    x: event.clientX,
+    y: event.clientY,
+    timer: setTimeout(() => {
+      cancelPhoneLongPress();
+      startPhoneSelection(element);
+    }, 450),
+  };
 }
+
+// On a phone, holding a neume starts selecting a run of neumes. Tapping
+// another one extends the run, and a bar offers cut, copy and paste.
+const phoneSelecting = ref(false);
+const phonePressIsOnNeume = ref(false);
+let phoneLongPress: {
+  x: number;
+  y: number;
+  timer: ReturnType<typeof setTimeout>;
+} | null = null;
+
+function getPressedNeume(event: MouseEvent) {
+  const box =
+    event.target instanceof Element
+      ? event.target.closest<HTMLElement>('.element-box')
+      : null;
+  const element =
+    box?.dataset.scoreStaffId === '' && isMainStaff.value
+      ? score.value.staff.elements[Number(box.dataset.scoreElementIndex)]
+      : undefined;
+  return element instanceof NoteElement ? element : null;
+}
+
+function cancelPhoneLongPress() {
+  if (phoneLongPress !== null) {
+    clearTimeout(phoneLongPress.timer);
+    phoneLongPress = null;
+  }
+}
+
+function onPhoneScorePointerMove(event: PointerEvent) {
+  if (
+    phoneLongPress !== null &&
+    Math.hypot(
+      event.clientX - phoneLongPress.x,
+      event.clientY - phoneLongPress.y,
+    ) > 10
+  ) {
+    cancelPhoneLongPress();
+  }
+}
+
+function startPhoneSelection(element: ScoreElement | null) {
+  phoneSelecting.value = true;
+  phoneScoreTapTime = -Infinity;
+  phoneTab.value = 'score';
+  if (element !== null) {
+    selectedElement.value = element;
+  }
+}
+
+function extendPhoneSelection(element: ScoreElement) {
+  if (selectedElement.value === null && selectionRange.value === null) {
+    selectedElement.value = element;
+  } else {
+    setSelectionRange(element);
+  }
+}
+
+function runPhoneSelectionAction(
+  action: 'cut' | 'copy' | 'paste' | 'delete' | 'play',
+) {
+  // The selection the action leaves behind is not a tap on the score.
+  phoneScoreTapTime = -Infinity;
+  switch (action) {
+    case 'cut':
+      onCutScoreElements();
+      break;
+    case 'copy':
+      onCopyScoreElements();
+      break;
+    case 'paste':
+      // Insert after a single neume instead of writing over the next ones.
+      if (selectionRange.value === null) {
+        onPasteScoreElementsInsert(false);
+      } else {
+        onPasteScoreElements(false);
+      }
+      break;
+    case 'delete':
+      deleteSelectedElement();
+      break;
+    case 'play':
+      playSelection();
+      break;
+  }
+  phoneSelecting.value = false;
+}
+
+function closePhoneSelection() {
+  phoneSelecting.value = false;
+  selectionRange.value = null;
+  selectedElement.value = null;
+}
+
+watch([selectedWorkspaceId, phoneLayout], () => {
+  phoneSelecting.value = false;
+});
 watch(selectedElement, (element) => {
   if (
     !phoneLayout.value ||
+    phoneSelecting.value ||
     element == null ||
     performance.now() - phoneScoreTapTime > 1000 ||
     audioService.state !== AudioState.Stopped ||
@@ -8457,6 +8967,26 @@ watch(selectedElement, (element) => {
   phoneTab.value = 'neumes';
   phoneEditTab.value = 'selected';
 });
+// A sheet covers part of the score, so keep the selected element in view.
+function revealSelectionAboveSheet() {
+  requestAnimationFrame(() => {
+    const container = pageBackgroundRef.value;
+    const id = (selectedElement.value ?? selectedLyrics.value)?.id;
+    const element =
+      id == null
+        ? undefined
+        : container?.querySelector<HTMLElement>(`#element-${id}`);
+    if (container == null || element == null) {
+      return;
+    }
+    const view = container.getBoundingClientRect();
+    const box = element.getBoundingClientRect();
+    if (box.top < view.top + 24 || box.bottom > view.bottom - 48) {
+      container.scrollTop += box.top - view.top - container.clientHeight / 3;
+    }
+  });
+}
+watch(phonePane, () => void nextTick(revealSelectionAboveSheet));
 watch(phoneTab, (tab, previous) => {
   if (tab === 'neumes' && previous !== 'neumes') {
     phoneEditTab.value = hasContextualToolbar.value ? 'selected' : 'neumes';
@@ -8509,14 +9039,16 @@ async function preparePlayback() {
   return true;
 }
 
-let exportingMp3 = false;
-async function onExportMp3() {
-  if (exportingMp3) {
+let exportingMedia = false;
+async function exportMedia(kind: 'mp3' | 'mp4') {
+  if (exportingMedia) {
     return;
   }
-  exportingMp3 = true;
+  exportingMedia = true;
   const id = toast.loading(
-    t(($) => $.toolbar.mp3.rendering, { ns: 'toolbar' }),
+    kind === 'mp3'
+      ? t(($) => $.toolbar.mp3.rendering, { ns: 'toolbar' })
+      : t(($) => $.toolbar.mp4.rendering, { ns: 'toolbar', percent: 0 }),
   );
   try {
     if (!(await preparePlayback())) {
@@ -8539,20 +9071,46 @@ async function onExportMp3() {
       /\.byzx?$/i,
       '',
     );
-    const { exportMp3 } = await import('@/services/audio/Mp3Export');
-    const audio = await exportMp3(events, options);
-    await downloadFile(name + '.mp3', audio);
+    if (kind === 'mp3') {
+      const { exportMp3 } = await import('@/services/audio/Mp3Export');
+      const audio = await exportMp3(events, options);
+      await downloadFile(name + '.mp3', audio);
+    } else {
+      const { exportMp4 } = await import('@/services/audio/Mp4Export');
+      let shown = 0;
+      const video = await withPageLayout(() =>
+        exportMp4(
+          score.value,
+          filteredPages.value,
+          events,
+          options,
+          ({ progress }) => {
+            const percent = Math.round(progress * 100);
+            if (percent !== shown) {
+              shown = percent;
+              toast.loading(
+                t(($) => $.toolbar.mp4.rendering, { ns: 'toolbar', percent }),
+                { id },
+              );
+            }
+          },
+        ),
+      );
+      await downloadFile(name + '.mp4', video);
+    }
   } catch (error) {
     console.error(error);
     showErrorToast(
-      t(($) => $.toolbar.mp3.failed, { ns: 'toolbar' }),
+      kind === 'mp3'
+        ? t(($) => $.toolbar.mp3.failed, { ns: 'toolbar' })
+        : t(($) => $.toolbar.mp4.failed, { ns: 'toolbar' }),
       error,
       {
         fallback: t(($) => $.toast.editor.playbackStartFailed, { ns: 'toast' }),
       },
     );
   } finally {
-    exportingMp3 = false;
+    exportingMedia = false;
     toast.dismiss(id);
   }
 }
@@ -8671,6 +9229,7 @@ function pauseAudio() {
 }
 
 function startPlaybackClock() {
+  playbackScroll.reset();
   stopPlaybackClock();
 
   playbackTimeInterval.value = setInterval(() => {
@@ -8718,6 +9277,12 @@ function updateAudioOptionsSpeed(speed: number) {
   saveAudioOptions();
 }
 
+function updatePlaybackInstrument(instrument: PlaybackInstrument) {
+  audioOptions.instrument = instrument;
+  audioService.setInstrument(instrument);
+  saveAudioOptions();
+}
+
 function updatePlaybackMode(mode: PlaybackOptions['mode']) {
   audioOptions.mode = mode;
   audioService.setMode(mode);
@@ -8728,6 +9293,9 @@ function saveAudioOptions() {
   localStorage.setItem('audioOptionsDefault', JSON.stringify(audioOptions));
 }
 
+// Follows the playing note, line by line. Scrolling by hand pauses it briefly.
+const playbackScroll = new PlaybackScrollTracker();
+
 function onAudioServiceEventPlay(event: PlaybackSequenceEvent) {
   if (audioService.state === AudioState.Playing) {
     selectedWorkspace.value.playbackTime = event.absoluteTime;
@@ -8735,18 +9303,17 @@ function onAudioServiceEventPlay(event: PlaybackSequenceEvent) {
 
     audioElement.value = score.value.staff.elements[event.elementIndex];
 
-    // Scroll the currently playing element into view
-    const lyrics = getLyricsComponentForElement(audioElement.value)!;
-
-    const neumeBox = getElementComponentForElement<any>(audioElement.value)!;
-
-    if ((lyrics?.htmlElement as any)?.scrollIntoViewIfNeeded) {
-      (lyrics?.htmlElement as any).scrollIntoViewIfNeeded(false);
-    }
-
-    if (neumeBox?.scrollIntoViewIfNeeded) {
-      neumeBox.scrollIntoViewIfNeeded(false);
-    }
+    scrollPlayingElementIntoView({
+      container: pageBackgroundRef.value,
+      element: audioElement.value,
+      mobile: isTouchDevice(),
+      pages: pages.value,
+      pageElements: pagesRef.value,
+      zoom: zoom.value,
+      rtl: score.value.pageSetup.melkiteRtl,
+      tracker: playbackScroll,
+      afterPageReveal: () => nextTick(),
+    });
   }
 }
 
@@ -8961,7 +9528,7 @@ async function onLibraryNew(
       selectRuleset(document.id);
     }
     if (score.isRuleset) {
-      phoneTab.value = 'score';
+      phoneTab.value = 'neumes';
     }
     const workspace = new Workspace();
     workspace.libraryId = document.id;
@@ -9105,6 +9672,13 @@ async function importPdf(data: Uint8Array, filePath: string) {
     workspace.tempFileName =
       getFileNameFromPath(filePath).replace(/\.pdf$/i, '') || getTempFilename();
     workspace.score = new Score();
+    if (result.pageSetup?.melkiteRtl != null) {
+      workspace.score.pageSetup.melkiteRtl = result.pageSetup.melkiteRtl;
+    }
+    if (result.pageSetup?.neumeDefaultFontFamily != null) {
+      workspace.score.pageSetup.neumeDefaultFontFamily =
+        result.pageSetup.neumeDefaultFontFamily;
+    }
     workspace.score.staff.elements.unshift(...result.elements);
     workspace.hasUnsavedChanges = true;
 
@@ -9222,6 +9796,11 @@ async function awaitBrowserOutputLayout(workspace: Workspace) {
     }
   } else {
     await nextTick();
+    if (phoneLayout.value && phoneReflow.value) {
+      // The pages were just laid out again for output. Let their text boxes
+      // report their height at the page's width.
+      await new Promise((resolve) => setTimeout(resolve, 600));
+    }
   }
   if (source !== toRaw(selectedWorkspace.value) || source.score !== score) {
     throw new Error('LAYOUT_CONFLICT');
@@ -10911,6 +11490,12 @@ function onScoreElementContextMenu(element: ScoreElement) {
 }
 
 function resetScoreContextMenu(event: MouseEvent) {
+  // Holding a neume selects on a phone, so the desktop menu stays closed.
+  if (phoneLayout.value && getPressedNeume(event) !== null) {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    return;
+  }
   scoreContextMenuTarget.value = null;
   scoreMenuPointerDownInside.value = false;
 
@@ -11148,7 +11733,8 @@ function renderTabLabel(tab: Tab) {
       :zoom="zoom"
       :zoom-fit-mode="zoomFitMode"
       @import-pdf="pdfPicker?.click()"
-      @export-mp3="onExportMp3"
+      @export-mp3="exportMedia('mp3')"
+      @export-mp4="exportMedia('mp4')"
     />
     <PhoneTopBar
       v-if="phoneLayout"
@@ -11157,9 +11743,17 @@ function renderTabLabel(tab: Tab) {
       :selected-id="selectedWorkspaceId"
       :can-undo="canUndo"
       :can-redo="canRedo"
+      :reflow="phoneReflow"
+      @update:reflow="setPhoneReflow"
+      @select-range="
+        startPhoneSelection(
+          selectedElement instanceof NoteElement ? selectedElement : null,
+        )
+      "
       @select-document="selectedWorkspaceId = $event"
       @import-pdf="pdfPicker?.click()"
-      @export-mp3="onExportMp3"
+      @export-mp3="exportMedia('mp3')"
+      @export-mp4="exportMedia('mp4')"
       @export-pdf="isBrowser ? onClickPrintScore() : onFileMenuExportAsPdf()"
     />
     <ToolbarMain
@@ -11193,7 +11787,8 @@ function renderTabLabel(tab: Tab) {
       "
       @toggle-lyrics="onPaneVisibilityChange('lyrics', !paneVisibility.lyrics)"
       @import-pdf="pdfPicker?.click()"
-      @export-mp3="onExportMp3"
+      @export-mp3="exportMedia('mp3')"
+      @export-mp4="exportMedia('mp4')"
       @export-pdf="isBrowser ? onClickPrintScore() : onFileMenuExportAsPdf()"
       @stop-audio="stopAudio"
       @new-score="onFileMenuNewScore"
@@ -11208,6 +11803,7 @@ function renderTabLabel(tab: Tab) {
       @update:zoom="updateZoom"
       @update:zoom-fit-mode="updateZoomFitMode"
       @update:mode="updatePlaybackMode"
+      @update:instrument="updatePlaybackInstrument"
       @update:audio-options-speed="updateAudioOptionsSpeed"
       @add-auto-martyria="addAutoMartyria"
       @update:entry-mode="updateEntryMode"
@@ -11331,7 +11927,7 @@ function renderTabLabel(tab: Tab) {
               :can-insert-page-break="isMainStaff"
               :has-selection="selectedElement != null"
               @mode-key="onFileMenuInsertModeKey"
-              @martyria="addAutoMartyria()"
+              @martyria="addMartyriaFromPhone()"
               @text-box="onFileMenuInsertTextBox()"
               @rich-text-box="onFileMenuInsertRichTextBox"
               @drop-cap="addDropCap(false)"
@@ -11362,9 +11958,11 @@ function renderTabLabel(tab: Tab) {
         <template #properties>
           <PropertiesPane
             :can-keep-with-next="canSelectedElementKeepWithNext"
+            :can-martyria-auto="canSelectedMartyriaAuto"
             :context="inspectorContext"
             :fonts="fonts"
             :inner-neume="toolbarInnerNeume"
+            :martyria-layout-revision="toolbarMartyriaLayoutRevision"
             :open-sections="propertiesPaneOpenSections"
             :page-setup="score.pageSetup"
             :paragraph-styles="score.paragraphStyles"
@@ -11557,7 +12155,10 @@ function renderTabLabel(tab: Tab) {
               @search="onSearchText"
               @close="searchTextPanelIsOpen = false"
             />
-            <ContextMenu @update:open="onScoreContextMenuOpenChange">
+            <ContextMenu
+              :press-open-delay="phonePressIsOnNeume ? 2 ** 31 - 1 : 700"
+              @update:open="onScoreContextMenuOpenChange"
+            >
               <ContextMenuTrigger
                 as-child
                 class="select-auto"
@@ -11567,11 +12168,22 @@ function renderTabLabel(tab: Tab) {
                 <div
                   ref="pageBackgroundRef"
                   class="page-background chrome-paper-canvas"
+                  :class="{ phone: phoneLayout }"
                   @pointerdown.capture="onPhoneScorePointerDown"
+                  @pointermove="onPhoneScorePointerMove"
+                  @pointerup="cancelPhoneLongPress"
+                  @pointercancel="cancelPhoneLongPress"
+                  @pointerdown="onScoreDragPointerDown"
                   @scroll="throttled.onScroll"
-                  @wheel="onPageBackgroundWheel"
+                  @wheel="
+                    playbackScroll.markUserScroll();
+                    onPageBackgroundWheel($event);
+                  "
                   @touchstart="onPageBackgroundTouchStart"
-                  @touchmove="onPageBackgroundTouchMove"
+                  @touchmove="
+                    playbackScroll.markUserScroll();
+                    onPageBackgroundTouchMove($event);
+                  "
                   @touchend="onPageBackgroundTouchEnd"
                   @touchcancel="onPageBackgroundTouchEnd"
                 >
@@ -11591,7 +12203,7 @@ function renderTabLabel(tab: Tab) {
                     <ScorePageContent
                       v-if="page.isVisible || printMode"
                       ref="scorePageContents"
-                      :score="score"
+                      :score="viewScore"
                       :page="page"
                       :page-index="pageIndex"
                       :workspace-id="selectedWorkspace.id"
@@ -11606,6 +12218,7 @@ function renderTabLabel(tab: Tab) {
                       :print-mode="printMode"
                       :interaction="pageInteraction"
                       :settled-text-boxes="settleFootnoteReferences"
+                      :box-height="reflowActive ? getReflowHeight : undefined"
                       :overlays="pageOverlaySettings"
                       v-on="pageHandlers"
                     >
@@ -11691,6 +12304,11 @@ function renderTabLabel(tab: Tab) {
         </template>
       </WorkspaceDockLayout>
     </div>
+    <div
+      v-if="marqueeStyle"
+      class="score-marquee no-print"
+      :style="marqueeStyle"
+    />
     <!-- Defined once, drawn under the score on larger screens and inside the
     phone edit sheet on phones. -->
     <DefineContextualToolbar>
@@ -11740,6 +12358,7 @@ function renderTabLabel(tab: Tab) {
         </template>
         <template v-else-if="inspectorContext.kind === 'martyria'">
           <ToolbarMartyria
+            :can-auto="canSelectedMartyriaAuto"
             :element="inspectorContext.element"
             :page-setup="score.pageSetup"
             :neume-keyboard="neumeKeyboard"
@@ -11875,17 +12494,32 @@ function renderTabLabel(tab: Tab) {
       </ButtonGroup>
     </div>
     <template v-if="phoneLayout">
+      <PhoneSelectionBar
+        v-if="phoneSelecting"
+        :can-copy="canCutCopySelected"
+        :can-paste="canPasteSelected"
+        :can-play="canPlaySelection"
+        @cut="runPhoneSelectionAction('cut')"
+        @copy="runPhoneSelectionAction('copy')"
+        @paste="runPhoneSelectionAction('paste')"
+        @delete="runPhoneSelectionAction('delete')"
+        @play="runPhoneSelectionAction('play')"
+        @close="closePhoneSelection"
+      />
       <PhonePlaybackBar
+        v-else
         v-model:loop="practiceLoop"
         :audio-state="audioService.state"
         :units="practiceUnits"
         :current-unit="currentUnit"
         :mode="audioOptions.mode"
         :speed="audioOptions.speed"
+        :instrument="audioOptions.instrument"
         @play="playAudio()"
         @stop="stopAudio"
         @pick-unit="pickExercise"
         @update:mode="updatePlaybackMode"
+        @update:instrument="updatePlaybackInstrument"
         @update:speed="updateAudioOptionsSpeed"
         @open-settings="openPlaybackSettingsDialog"
       />
@@ -12064,6 +12698,11 @@ function renderTabLabel(tab: Tab) {
 }
 </style>
 <style scoped>
+.score-marquee {
+  border: 1px solid var(--primary);
+  background: color-mix(in srgb, var(--primary) 12%, transparent);
+}
+
 .pdf-drop-overlay {
   position: fixed;
   z-index: 60;
@@ -12254,6 +12893,10 @@ function renderTabLabel(tab: Tab) {
 
   overflow: auto;
   flex: 1;
+}
+
+.page-background.phone {
+  padding: 8px 6px;
 }
 
 .page {

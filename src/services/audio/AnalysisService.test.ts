@@ -12,6 +12,7 @@ import { getNeumeValue } from '@/models/NeumeValues';
 import {
   getNoteValue,
   getScaleNoteFromValue,
+  Scale,
   ScaleNote,
 } from '@/models/Scales';
 
@@ -19,6 +20,7 @@ import {
   AnalysisService,
   type FthoraNode,
   type IsonNode,
+  type MartyriaNode,
   NodeType,
   type TempoNode,
 } from './AnalysisService';
@@ -93,5 +95,34 @@ describe('AnalysisService ison indicators', () => {
     expect(isonNode?.unison).toBe(false);
     expect(isonNode?.physicalNote).toBe(ScaleNote.GaLow);
     expect(isonNode?.virtualNote).toBe(ScaleNote.GaLow);
+  });
+});
+
+describe('AnalysisService manual starting martyria', () => {
+  it('emits a MartyriaNode with note and scale for a manual martyria and omits it for auto', () => {
+    const manual = new MartyriaElement();
+    manual.auto = false;
+    manual.note = Note.Vou;
+    manual.scale = Scale.HardChromatic;
+    manual.index = 0;
+
+    const auto = new MartyriaElement();
+    auto.auto = true;
+    auto.index = 1;
+
+    const nodes = AnalysisService.analyze([manual, auto], false);
+    const martyriaNodes = nodes.filter(
+      (node): node is MartyriaNode => node.nodeType === NodeType.MartyriaNode,
+    );
+
+    expect(martyriaNodes).toEqual([
+      {
+        nodeType: NodeType.MartyriaNode,
+        elementIndex: 0,
+        physicalNote: ScaleNote.Vou,
+        virtualNote: ScaleNote.Vou,
+        scale: Scale.HardChromatic,
+      },
+    ]);
   });
 });

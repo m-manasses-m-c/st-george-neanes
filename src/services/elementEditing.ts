@@ -1,4 +1,11 @@
-import type { MartyriaElement, NoteElement } from '@/models/Element';
+import type {
+  MartyriaElement,
+  ModeKeyElement,
+  NoteElement,
+  RichTextBoxElement,
+  ScoreElement,
+} from '@/models/Element';
+import { ElementType } from '@/models/Element';
 import { getDefaultChromaticFthoraNote } from '@/models/NeumeReplacements';
 import type { Fthora } from '@/models/Neumes';
 import { CompositeCommand } from '@/services/history/commands/CompositeCommand';
@@ -105,4 +112,34 @@ export function getMartyriaAlignmentChange(
   return current === alignRight
     ? { alignRight }
     : { alignRight, quantitativeNeume: null };
+}
+
+/**
+ * Returns true if a martyria at `index` has a preceding musical pitch context
+ * (a pitched mode key, a rich-text mode change, or an earlier martyria) that
+ * automatic martyria calculation can derive from. When false, there is no mode
+ * selected before this point and the user can freely pick the starting martyria.
+ */
+export function hasPrecedingPitchContext(
+  elements: readonly ScoreElement[],
+  index: number,
+  isFootnoteStaff = false,
+): boolean {
+  if (isFootnoteStaff) {
+    return true;
+  }
+  const limit = Math.min(index, elements.length);
+  for (let i = 0; i < limit; i++) {
+    const element = elements[i];
+    if (
+      (element.elementType === ElementType.ModeKey &&
+        !(element as ModeKeyElement).rhythmOnly) ||
+      element.elementType === ElementType.Martyria ||
+      (element.elementType === ElementType.RichTextBox &&
+        (element as RichTextBoxElement).modeChange)
+    ) {
+      return true;
+    }
+  }
+  return false;
 }

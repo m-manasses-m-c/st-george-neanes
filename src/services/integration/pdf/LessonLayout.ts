@@ -1,4 +1,5 @@
 import {
+  type DropCapElement,
   MartyriaElement,
   ModeKeyElement,
   NoteElement,
@@ -30,6 +31,7 @@ export interface TextChar {
   x1: number;
   y: number;
   size: number;
+  isDropCap?: boolean;
 }
 
 interface DecodedPage {
@@ -41,6 +43,7 @@ interface DecodedPage {
 interface Row {
   signs: Sign[];
   chars: TextChar[];
+  dropCaps: TextChar[];
   y: number;
   math: boolean;
   lyrics: boolean;
@@ -48,9 +51,12 @@ interface Row {
 
 function rowsOf(page: DecodedPage) {
   const rows: Row[] = [];
+  const dropCapChars = page.text.filter((char) => char.isDropCap);
   const items = [
     ...page.signs.map((sign) => ({ y: sign.baseline, sign })),
-    ...page.text.map((char) => ({ y: char.y, char })),
+    ...page.text
+      .filter((char) => !char.isDropCap)
+      .map((char) => ({ y: char.y, char })),
   ].sort((a, b) => a.y - b.y);
   for (const item of items) {
     let row = rows.at(-1);
@@ -65,7 +71,14 @@ function rowsOf(page: DecodedPage) {
         item.y - row.y < page.neumeSize * 1.4 &&
         'char' in item &&
         item.char.size < page.neumeSize * 0.85;
-      row = { y: item.y, signs: [], chars: [], math: false, lyrics };
+      row = {
+        y: item.y,
+        signs: [],
+        chars: [],
+        dropCaps: [],
+        math: false,
+        lyrics,
+      };
       rows.push(row);
     }
     if ('sign' in item) {
@@ -79,7 +92,27 @@ function rowsOf(page: DecodedPage) {
     row.chars.sort((a, b) => a.x0 - b.x0);
     row.signs.sort((a, b) => a.x0 - b.x0);
   }
-  return rows.filter((r) => r.signs.length || r.chars.some((c) => c.c.trim()));
+  const filteredRows = rows.filter(
+    (r) => r.signs.length || r.chars.some((c) => c.c.trim()),
+  );
+  const musicRows = filteredRows.filter((r) => r.signs.length > 0);
+  const neumeSize = page.neumeSize || 16;
+  for (const dc of dropCapChars) {
+    const top = dc.y - dc.size * 0.85;
+    const target = musicRows.find(
+      (r) =>
+        dc.x0 <= r.signs[0].x0 &&
+        top <= r.y + neumeSize * 0.35 &&
+        dc.y >= r.y - neumeSize,
+    );
+    if (target != null) {
+      target.dropCaps.push(dc);
+    }
+  }
+  for (const row of musicRows) {
+    row.dropCaps.sort((a, b) => a.x0 - b.x0);
+  }
+  return filteredRows;
 }
 
 function readText(chars: TextChar[]) {
@@ -121,6 +154,7 @@ export function convertLesson(
   pages: DecodedPage[],
   buildLine: (signs: Sign[]) => Cluster[],
   chooseKey: (unit: ScoreElement[]) => ModeKeyElement | null,
+  buildDropCaps?: (chars: TextChar[]) => DropCapElement[],
 ): ScoreElement[] | null {
   const rows = pages.flatMap(rowsOf);
   const music = rows.filter((r) => r.signs.length);
@@ -177,7 +211,7 @@ export function convertLesson(
     equivalent = false;
   };
   for (let rowIndex = 0; rowIndex < rows.length; rowIndex++) {
-    const { signs, chars } = rows[rowIndex];
+    const { signs, chars, dropCaps } = rows[rowIndex];
     if (!signs.length) {
       finish();
       const heading =
@@ -237,6 +271,9 @@ export function convertLesson(
         rowIndex++;
         rowCaptions = captions;
       }
+    }
+    if (dropCaps.length > 0 && buildDropCaps != null) {
+      group.push(...buildDropCaps(dropCaps));
     }
     const items: (
       Cluster | { x: number; bar: Sign } | { x: number; equals: boolean }

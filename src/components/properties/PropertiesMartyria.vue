@@ -11,7 +11,7 @@
       value="martyria"
       :title="$t(($) => $.toolbar.main.martyria, { ns: 'toolbar' })"
     >
-      <Field orientation="horizontal">
+      <Field v-if="canAuto" orientation="horizontal">
         <Switch
           id="properties-martyria-auto"
           :model-value="element.auto"
@@ -26,21 +26,33 @@
         </FieldLabel>
       </Field>
 
-      <template v-if="!element.auto">
+      <template v-if="!canAuto || !element.auto">
         <Field>
           <FieldLabel for="properties-martyria-note">{{
             $t(($) => $.toolbar.martyria.note, { ns: 'toolbar' })
           }}</FieldLabel>
           <Select
-            :model-value="element.note"
+            :model-value="currentNote"
             @update:model-value="
               $emit('update', {
                 note: $event,
+                auto: false,
               } as Partial<MartyriaElement>)
             "
           >
             <SelectTrigger id="properties-martyria-note" class="w-full">
-              <SelectValue />
+              <SelectValue>
+                <span v-if="selectedNoteOption" class="root-sign-option">
+                  <span
+                    class="martyria-note-glyph"
+                    :style="rootSignGlyphStyle"
+                    >{{ selectedNoteOption.glyph }}</span
+                  >
+                  <span class="root-sign-name">{{
+                    $t(selectedNoteOption.displayName, { ns: 'model' })
+                  }}</span>
+                </span>
+              </SelectValue>
             </SelectTrigger>
             <SelectContent>
               <SelectGroup>
@@ -48,8 +60,18 @@
                   v-for="note in noteOptions"
                   :key="note.key"
                   :value="note.key"
+                  :text-value="$t(note.displayName, { ns: 'model' })"
                 >
-                  {{ $t(note.displayName, { ns: 'model' }) }}
+                  <span class="root-sign-option">
+                    <span
+                      class="martyria-note-glyph"
+                      :style="rootSignGlyphStyle"
+                      >{{ note.glyph }}</span
+                    >
+                    <span class="root-sign-name">{{
+                      $t(note.displayName, { ns: 'model' })
+                    }}</span>
+                  </span>
                 </SelectItem>
               </SelectGroup>
             </SelectContent>
@@ -61,10 +83,11 @@
             $t(($) => $.toolbar.martyria.scale, { ns: 'toolbar' })
           }}</FieldLabel>
           <Select
-            :model-value="element.scale"
+            :model-value="currentScale"
             @update:model-value="
               $emit('update', {
                 scale: $event,
+                auto: false,
               } as Partial<MartyriaElement>)
             "
           >
@@ -272,15 +295,11 @@ import {
 } from '@/models/NeumeI18nMappings';
 import { Fthora, Note, RootSign } from '@/models/Neumes';
 import type { PageSetup } from '@/models/PageSetup';
-import { Scale, ScaleNote } from '@/models/Scales';
+import { getNoteValue, Scale, ScaleNote } from '@/models/Scales';
+import { LayoutService } from '@/services/LayoutService';
 import { NeumeMappingService } from '@/services/NeumeMappingService';
 import { fraction2FormatOptions } from '@/utils/numberFormatOptions';
 import { Unit } from '@/utils/Unit';
-
-const noteOptions = Object.values(Note).map((x) => ({
-  key: x,
-  displayName: getNoteLabelSelector(x),
-}));
 
 const scales = Object.values(Scale).map((x) => ({
   key: x,
@@ -339,6 +358,14 @@ const props = defineProps({
     type: Object as PropType<PageSetup>,
     required: true,
   },
+  canAuto: {
+    type: Boolean,
+    default: true,
+  },
+  layoutRevision: {
+    type: Number,
+    default: 0,
+  },
 });
 
 const emit = defineEmits(['update', 'update:open-sections']);
@@ -355,6 +382,36 @@ const spaceAfterMax = computed(() =>
 const rootSignGlyphStyle = computed(() => ({
   fontFamily: props.pageSetup.neumeDefaultFontFamily,
 }));
+
+const currentNote = computed(() => {
+  void props.layoutRevision;
+  return props.element.note;
+});
+
+const currentScale = computed(() => {
+  void props.layoutRevision;
+  return props.element.scale;
+});
+
+const noteOptions = computed(() => {
+  const scale = currentScale.value;
+  const override = props.element.rootSignOverride;
+  return Object.values(Note).map((note) => {
+    const value = getNoteValue(note);
+    const rootSign = LayoutService.getRootSign(scale, value, value, override);
+    return {
+      key: note,
+      displayName: getNoteLabelSelector(note),
+      glyph:
+        NeumeMappingService.getMapping(note).text +
+        NeumeMappingService.getMapping(rootSign).text,
+    };
+  });
+});
+
+const selectedNoteOption = computed(() =>
+  noteOptions.value.find((option) => option.key === currentNote.value),
+);
 
 const selectedRootSignOverride = computed(() =>
   rootSigns.find((sign) => sign.value === props.element.rootSignOverride),
@@ -479,6 +536,15 @@ function onRootSignOverrideChanged(value: AcceptableValue) {
   flex: none;
   font-size: 20pt;
   line-height: 20pt;
+  text-align: center;
+}
+
+.martyria-note-glyph {
+  display: inline-block;
+  width: 1.75rem;
+  flex: none;
+  font-size: 18pt;
+  line-height: 1;
   text-align: center;
 }
 

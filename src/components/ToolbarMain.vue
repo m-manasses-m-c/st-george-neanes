@@ -62,6 +62,16 @@
             ><PhFileAudio
           /></ToolbarButton>
         </AppTooltip>
+        <AppTooltip
+          :tooltip="$t(($) => $.toolbar.mp4.export, { ns: 'toolbar' })"
+        >
+          <ToolbarButton
+            class="chrome-button toolbar-icon"
+            :aria-label="$t(($) => $.toolbar.mp4.export, { ns: 'toolbar' })"
+            @click="$emit('export-mp4')"
+            ><PhFileVideo
+          /></ToolbarButton>
+        </AppTooltip>
       </Toolbar>
       <Toolbar class="row chrome-toolbar-row" loop>
         <div class="toolbar-leading-group">
@@ -666,6 +676,10 @@
             :model-value="audioOptions.mode"
             @update:model-value="$emit('update:mode', $event)"
           />
+          <PlaybackInstrumentSelect
+            :model-value="audioOptions.instrument"
+            @update:model-value="$emit('update:instrument', $event)"
+          />
           <span class="playback-time">{{ playbackTimeDisplay }}</span>
           <ToolbarSeparator />
           <span class="label-bpm"
@@ -718,6 +732,7 @@ import {
   PhFileAudio,
   PhFilePdf,
   PhFilePlus,
+  PhFileVideo,
   PhFloppyDisk,
   PhFolderOpen,
   PhGearFine,
@@ -791,6 +806,7 @@ import { fraction0FormatOptions } from '@/utils/numberFormatOptions';
 import type { ButtonWithMenuOption } from './ButtonWithMenu.types';
 import ButtonWithMenu from './ButtonWithMenu.vue';
 import NeumeIcon from './NeumeIcon.vue';
+import PlaybackInstrumentSelect from './PlaybackInstrumentSelect.vue';
 import PlaybackModeSelect from './PlaybackModeSelect.vue';
 
 const tempoOptions: ButtonWithMenuOption[] = [
@@ -909,6 +925,7 @@ const emit = defineEmits([
   'import-pdf',
   'export-pdf',
   'export-mp3',
+  'export-mp4',
   'toggle-neumes',
   'toggle-lyrics',
   'print-score',
@@ -918,6 +935,7 @@ const emit = defineEmits([
   'toggle-page-break',
   'undo',
   'update:mode',
+  'update:instrument',
   'update:audioOptionsSpeed',
   'update:entryMode',
   'update:zoom',

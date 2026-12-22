@@ -112,6 +112,11 @@ const props = defineProps({
     type: Boolean,
     default: true,
   },
+  // Replaces the element's height in a view with other line wrapping.
+  layoutHeight: {
+    type: Number,
+    default: undefined,
+  },
   selected: {
     type: Boolean,
     default: false,
@@ -194,6 +199,9 @@ const contentRight = computed(() => {
 });
 
 const width = computed(() => withZoom(props.element.width));
+const currentHeight = computed(
+  () => props.layoutHeight ?? props.element.height,
+);
 
 const containerStyle = computed(() => {
   const style = {
@@ -208,7 +216,7 @@ const containerStyle = computed(() => {
     fontVariantAlternates: props.element.computedFontVariantAlternates,
     textAlign: props.element.computedAlignment,
     width: width.value,
-    height: withZoom(props.element.height),
+    height: withZoom(currentHeight.value),
     minHeight: withZoom(props.element.minHeight),
     webkitTextStrokeWidth: withZoom(props.element.computedStrokeWidth),
     webkitTextStrokeColor: props.element.computedStrokeColor,
@@ -223,7 +231,7 @@ const textBoxStyle = computed(() => {
     width: !props.element.multipanel ? width.value : undefined,
     height:
       props.element.inline || props.element.customHeight
-        ? withZoom(props.element.height)
+        ? withZoom(currentHeight.value)
         : undefined,
     minHeight: withZoom(props.element.minHeight),
     textWrap:
@@ -236,7 +244,7 @@ const textBoxStyle = computed(() => {
 const textBoxStyleTop = computed(() => {
   const style: any = {
     width: width.value,
-    height: withZoom(props.element.height),
+    height: withZoom(currentHeight.value),
     textWrap:
       props.element.computedAlignment === 'center' ? 'balance' : 'pretty',
   };
@@ -273,7 +281,7 @@ watch(
 onMounted(() => {
   const height = getHeight();
 
-  if (height != null && Math.abs(props.element.height - height) > 0.001) {
+  if (height != null && Math.abs(currentHeight.value - height) > 0.001) {
     emit('update:height', height);
   }
 
@@ -363,10 +371,7 @@ function getPendingUpdates() {
     updated = true;
   }
 
-  if (
-    !props.element.inline &&
-    Math.abs(props.element.height - height) > 0.001
-  ) {
+  if (!props.element.inline && Math.abs(currentHeight.value - height) > 0.001) {
     updates.height = height;
     updated = true;
   }
@@ -411,7 +416,7 @@ function setupResizeObserver() {
 
         if (
           resizedHeight != null &&
-          Math.abs(props.element.height - resizedHeight) > 0.001
+          Math.abs(currentHeight.value - resizedHeight) > 0.001
         ) {
           emit('update', { height: resizedHeight });
         }

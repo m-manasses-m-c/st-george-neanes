@@ -16,6 +16,7 @@ export interface ScorePageInteraction {
   selectedAnnotationElement: AnnotationElement | null;
   selectedAlternateLineElement: AlternateLineElement | null;
   isLyricsLocked(element: ScoreElement): boolean;
+  isDragSelecting?: boolean;
 }
 
 // Explicit events preserve the editor's existing mutation and focus operations.

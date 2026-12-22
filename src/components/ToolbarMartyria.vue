@@ -1,5 +1,79 @@
 <template>
   <Toolbar class="chrome-toolbar" loop>
+    <ToolbarButton
+      v-if="canAuto"
+      variant="secondary"
+      class="chrome-button is-text"
+      :class="{ selected: element.auto }"
+      :aria-pressed="element.auto"
+      @click="
+        $emit('update', {
+          auto: !element.auto,
+        } as Partial<MartyriaElement>)
+      "
+    >
+      {{ $t(($) => $.toolbar.martyria.auto, { ns: 'toolbar' }) }}
+    </ToolbarButton>
+    <Select :model-value="currentNote" @update:model-value="onNoteChanged">
+      <SelectTrigger
+        class="h-8 w-28"
+        :aria-label="$t(($) => $.toolbar.martyria.note, { ns: 'toolbar' })"
+      >
+        <SelectValue>
+          <span v-if="selectedNoteOption" class="martyria-note-option">
+            <span
+              class="martyria-note-glyph"
+              :style="martyriaSelectGlyphStyle"
+              >{{ selectedNoteOption.glyph }}</span
+            >
+            <span class="martyria-note-name">{{
+              $t(selectedNoteOption.displayName, { ns: 'model' })
+            }}</span>
+          </span>
+        </SelectValue>
+      </SelectTrigger>
+      <SelectContent>
+        <SelectGroup>
+          <SelectItem
+            v-for="note in noteOptions"
+            :key="note.key"
+            :value="note.key"
+            :text-value="$t(note.displayName, { ns: 'model' })"
+          >
+            <span class="martyria-note-option">
+              <span
+                class="martyria-note-glyph"
+                :style="martyriaSelectGlyphStyle"
+                >{{ note.glyph }}</span
+              >
+              <span class="martyria-note-name">{{
+                $t(note.displayName, { ns: 'model' })
+              }}</span>
+            </span>
+          </SelectItem>
+        </SelectGroup>
+      </SelectContent>
+    </Select>
+    <Select :model-value="currentScale" @update:model-value="onScaleChanged">
+      <SelectTrigger
+        class="h-8 w-36"
+        :aria-label="$t(($) => $.toolbar.martyria.scale, { ns: 'toolbar' })"
+      >
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        <SelectGroup>
+          <SelectItem
+            v-for="scale in scaleOptions"
+            :key="scale.key"
+            :value="scale.key"
+          >
+            {{ $t(scale.displayName, { ns: 'model' }) }}
+          </SelectItem>
+        </SelectGroup>
+      </SelectContent>
+    </Select>
+    <ToolbarSeparator />
     <AppTooltip :tooltip="tooltip(Fthora.DiatonicNiLow_Top)">
       <ToolbarButton
         variant="secondary"
@@ -262,11 +336,20 @@
 <script setup lang="ts">
 import { PhAlignRight } from '@phosphor-icons/vue';
 import { useTranslation } from 'i18next-vue';
+import type { AcceptableValue } from 'reka-ui';
 import type { PropType } from 'vue';
 import { computed, useId } from 'vue';
 
 import type { AppTooltipValue } from '@/components/AppTooltip.types';
 import AppTooltip from '@/components/AppTooltip.vue';
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import {
   Toolbar,
   ToolbarButton,
@@ -275,7 +358,11 @@ import {
   ToolbarToggleItem,
 } from '@/components/ui/toolbar';
 import type { MartyriaElement } from '@/models/Element';
-import { getFthoraLabelSelector } from '@/models/NeumeI18nMappings';
+import {
+  getFthoraLabelSelector,
+  getNoteLabelSelector,
+  getScaleLabelSelector,
+} from '@/models/NeumeI18nMappings';
 import {
   Fthora,
   MeasureBar,
@@ -286,7 +373,8 @@ import {
 } from '@/models/Neumes';
 import { getNeumeValue } from '@/models/NeumeValues';
 import type { PageSetup } from '@/models/PageSetup';
-import { getNoteFromValue, getNoteValue } from '@/models/Scales';
+import { getNoteFromValue, getNoteValue, Scale } from '@/models/Scales';
+import { LayoutService } from '@/services/LayoutService';
 import type { NeumeKeyboard } from '@/services/NeumeKeyboard';
 import { NeumeMappingService } from '@/services/NeumeMappingService';
 import { TextMeasurementService } from '@/services/TextMeasurementService';
@@ -433,6 +521,10 @@ const props = defineProps({
     type: Object as PropType<NeumeKeyboard>,
     required: true,
   },
+  canAuto: {
+    type: Boolean,
+    default: true,
+  },
 });
 
 const emit = defineEmits([
@@ -451,6 +543,63 @@ const martyriaPreviewFontSize = 24;
 const quantitativeNeumePreviewFontSize = 16;
 
 const { t } = useTranslation();
+
+const scaleOptions = Object.values(Scale).map((x) => ({
+  key: x,
+  displayName: getScaleLabelSelector(x),
+}));
+
+const currentNote = computed(() => {
+  void props.layoutRevision;
+  return props.element.note;
+});
+
+const currentScale = computed(() => {
+  void props.layoutRevision;
+  return props.element.scale;
+});
+
+const noteOptions = computed(() => {
+  const scale = currentScale.value;
+  const override = props.element.rootSignOverride;
+  return Object.values(Note).map((note) => {
+    const value = getNoteValue(note);
+    const rootSign = LayoutService.getRootSign(scale, value, value, override);
+    return {
+      key: note,
+      displayName: getNoteLabelSelector(note),
+      glyph:
+        NeumeMappingService.getMapping(note).text +
+        NeumeMappingService.getMapping(rootSign).text,
+    };
+  });
+});
+
+const selectedNoteOption = computed(() =>
+  noteOptions.value.find((option) => option.key === currentNote.value),
+);
+
+const martyriaSelectGlyphStyle = computed(() => ({
+  fontFamily: props.pageSetup.neumeDefaultFontFamily,
+}));
+
+function onNoteChanged(value: AcceptableValue) {
+  if (Object.values(Note).includes(value as Note)) {
+    emit('update', {
+      note: value as Note,
+      auto: false,
+    } as Partial<MartyriaElement>);
+  }
+}
+
+function onScaleChanged(value: AcceptableValue) {
+  if (Object.values(Scale).includes(value as Scale)) {
+    emit('update', {
+      scale: value as Scale,
+      auto: false,
+    } as Partial<MartyriaElement>);
+  }
+}
 
 const martyriaGlyphStyle = computed(() => ({
   fontFamily: props.pageSetup.neumeDefaultFontFamily,
@@ -626,5 +775,27 @@ function tooltip(neume: Fthora | MeasureBar.MeasureBarRight): AppTooltipValue {
 
 .btnMenuTempoRight :deep(.chrome-button) {
   justify-content: left;
+}
+
+.martyria-note-option {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.martyria-note-glyph {
+  display: inline-block;
+  min-width: 1.25rem;
+  flex: none;
+  font-size: 16pt;
+  line-height: 1;
+  text-align: center;
+}
+
+.martyria-note-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 </style>

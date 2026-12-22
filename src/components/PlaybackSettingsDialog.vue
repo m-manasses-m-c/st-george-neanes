@@ -57,6 +57,21 @@
                 />
               </Field>
               <Field orientation="horizontal">
+                <FieldLabel for="playback-instrument">{{
+                  $t(($) => $.dialog.playbackSettings.instrument, {
+                    ns: 'dialog',
+                  })
+                }}</FieldLabel>
+                <PlaybackInstrumentSelect
+                  id="playback-instrument"
+                  :model-value="form.instrument"
+                  @update:model-value="
+                    form.instrument = $event;
+                    emitPlaybackOptionsChanged();
+                  "
+                />
+              </Field>
+              <Field orientation="horizontal">
                 <FieldLabel for="playback-settings-dialog-vou">
                   {{
                     $t(($) => $.dialog.playbackSettings.frequencyVou, {
@@ -576,6 +591,7 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { Slider } from '@/components/ui/slider';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Accidental } from '@/models/Neumes';
+import { normalizePlaybackInstrument } from '@/services/audio/Instruments';
 import type { PlaybackOptions } from '@/services/audio/PlaybackService';
 import { defaultFrequencyVou } from '@/services/audio/tuning';
 import {
@@ -583,6 +599,7 @@ import {
   fraction2FormatOptions,
 } from '@/utils/numberFormatOptions';
 
+import PlaybackInstrumentSelect from './PlaybackInstrumentSelect.vue';
 import PlaybackModeSelect from './PlaybackModeSelect.vue';
 
 const emit = defineEmits<{
@@ -848,6 +865,7 @@ function onVolumeMelodyChanged(value: number[] | undefined) {
 function clonePlaybackOptions(options: PlaybackOptions): PlaybackOptions {
   return {
     ...options,
+    instrument: normalizePlaybackInstrument(options.instrument),
     diatonicIntervals: [...options.diatonicIntervals],
     hardChromaticIntervals: [...options.hardChromaticIntervals],
     softChromaticIntervals: [...options.softChromaticIntervals],
