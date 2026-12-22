@@ -7,7 +7,7 @@ import {
   TempoElement,
   TextBoxElement,
 } from '@/models/Element';
-import { QuantitativeNeume } from '@/models/Neumes';
+import { ModeSign, QuantitativeNeume } from '@/models/Neumes';
 import { Line, Page } from '@/models/Page';
 import { PageSetup } from '@/models/PageSetup';
 import { Score } from '@/models/Score';
@@ -21,6 +21,7 @@ import {
   computeVideoDimensions,
   encodeMp3AudioTrack,
   exportMp4,
+  getTextForNeume,
 } from './Mp4Export';
 import { Mp4Muxer } from './Mp4Muxer';
 import {
@@ -83,6 +84,19 @@ function buildMultiPageScore() {
 
   return { score, pages: [page1, page2] };
 }
+
+describe('getTextForNeume', () => {
+  it('draws stylistic variants through their own code points', () => {
+    const codePoint = (neume: ModeSign) =>
+      getTextForNeume(neume).codePointAt(0);
+
+    expect(codePoint(ModeSign.AlphaWithDeltaHat)).toBe(0xf003);
+    expect(codePoint(ModeSign.DeltaWithDeltaHat)).toBe(0xf004);
+    expect(getTextForNeume(ModeSign.AlphaWithHypsili)).not.toBe(
+      getTextForNeume(ModeSign.AlphaWithDeltaHat),
+    );
+  });
+});
 
 describe('computeVideoDimensions', () => {
   it('produces aspect-matched even HD dimensions within H.264/VP9 Level 3.1 limits', () => {

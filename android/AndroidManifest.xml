@@ -1,6 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="io.github.mmanassesmc.stgeorgeneanes"
-    android:versionCode="2" android:versionName="0.5.59">
+    android:versionCode="3" android:versionName="0.5.59">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35" />
     <!-- Only used to download newer versions of the editor. -->
     <uses-permission android:name="android.permission.INTERNET" />
@@ -15,5 +15,8 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+        <provider android:name=".SharedFiles"
+            android:authorities="io.github.mmanassesmc.stgeorgeneanes.shared"
+            android:exported="false" android:grantUriPermissions="true" />
     </application>
 </manifest>

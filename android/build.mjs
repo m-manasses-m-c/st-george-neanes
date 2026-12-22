@@ -58,6 +58,7 @@ const compileArgs = [
   '-d',
   classes,
   'android/MainActivity.java',
+  'android/SharedFiles.java',
 ];
 if (process.env.ECJ_JAR) {
   java('java', '-jar', process.env.ECJ_JAR, '-proc:none', ...compileArgs);

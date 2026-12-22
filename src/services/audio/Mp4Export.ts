@@ -43,6 +43,10 @@ import {
   NeumeMappingService,
   type SbmuflGlyphName,
 } from '@/services/NeumeMappingService';
+import {
+  createImagePdf,
+  type PdfPageImage,
+} from '@/services/rendering/pdfDocument';
 import { TATWEEL } from '@/utils/constants';
 import { resolveFontCss, resolveFontStyle } from '@/utils/fontStyle';
 import { parseFontVariantCaps } from '@/utils/fontVariants';
@@ -81,6 +85,7 @@ const DEFAULT_MAX_FRAME_DURATION_SECONDS = 0.5;
 const DEFAULT_KEYFRAME_INTERVAL_SECONDS = 2.0;
 const DEFAULT_MAX_VIDEO_MACROBLOCKS = 3600;
 const DEFAULT_MAX_VIDEO_EDGE = 1280;
+const PDF_PIXELS_PER_INCH = 220;
 const YIELD_INTERVAL_MS = 30;
 
 // Highlight colors matching ScorePageContent.vue (.neume-box .audio-selected).
@@ -147,9 +152,20 @@ function getTextForGlyph(glyphName: SbmuflGlyphName): string {
   return glyphNameToTextMap.get(glyphName) ?? '?';
 }
 
-function getTextForNeume(neume: Neume): string {
+// The page picks a stylistic variant with a font feature, which canvas text
+// does not support, so the variant is drawn through its own code point.
+export function getTextForNeume(neume: Neume): string {
   const mapping = NeumeMappingService.getMapping(neume);
-  return mapping ? mapping.text : '?';
+  if (!mapping) {
+    return '?';
+  }
+  const variant =
+    mapping.salt != null
+      ? glyphNameToTextMap.get(
+          `${mapping.glyphName}.salt${String(mapping.salt).padStart(2, '0')}`,
+        )
+      : undefined;
+  return variant ?? mapping.text;
 }
 
 // Compute crisp aspect-matched even HD video dimensions that stay within
@@ -1625,7 +1641,7 @@ function drawModeKeyElement(
       );
       drawGlyphText(
         ctx,
-        mapping.text,
+        getTextForNeume(item.neume),
         lastBaseX + anchor.x * fontSize,
         baselineY + anchor.y * fontSize,
         item.color,
@@ -1635,7 +1651,7 @@ function drawModeKeyElement(
       cursorX += item.marginLeft;
       drawGlyphText(
         ctx,
-        mapping.text,
+        getTextForNeume(item.neume),
         cursorX,
         baselineY + item.offsetY,
         item.color,
@@ -3220,6 +3236,56 @@ async function recordMp4WithMediaRecorder(
 // Public MP4 Exporter
 // ---------------------------------------------------------------------------
 
+async function createPageRenderContext(
+  ctx: CanvasRenderingContext2D,
+  score: Score,
+  pages: readonly Page[],
+): Promise<PageRenderContext> {
+  return {
+    score,
+    pages,
+    runningMarkers: resolveRunningMarkerPageMetadata([...pages]),
+    images: await preloadPageImages(pages),
+    ...measureNeumeMetrics(ctx, score.pageSetup),
+  };
+}
+
+// Draws every page as a picture, sharp enough to print, and puts them in a
+// PDF. Used where the browser cannot hand over a PDF file itself.
+export async function exportPagesAsPdf(
+  score: Score,
+  pages: readonly Page[],
+): Promise<Blob> {
+  await document.fonts.ready;
+  const { pageWidth, pageHeight } = score.pageSetup;
+  // Page sizes are in CSS pixels, 96 to the inch.
+  const scale = PDF_PIXELS_PER_INCH / 96;
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(pageWidth * scale);
+  canvas.height = Math.round(pageHeight * scale);
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    throw new Error('Could not initialize 2D canvas context.');
+  }
+  const renderCtx = await createPageRenderContext(ctx, score, pages);
+  const images: PdfPageImage[] = [];
+  for (let index = 0; index < pages.length; index++) {
+    renderScorePageToCanvas(canvas, index, renderCtx);
+    const jpeg = await new Promise<Blob | null>((resolve) =>
+      canvas.toBlob(resolve, 'image/jpeg', 0.92),
+    );
+    if (!jpeg) {
+      throw new Error('Could not draw the page.');
+    }
+    images.push({
+      jpeg: new Uint8Array(await jpeg.arrayBuffer()),
+      pixelWidth: canvas.width,
+      pixelHeight: canvas.height,
+    });
+  }
+  return createImagePdf(images, pageWidth * 0.75, pageHeight * 0.75);
+}
+
 export async function exportMp4(
   score: Score,
   pages: readonly Page[],
@@ -3314,20 +3380,7 @@ export async function exportMp4(
     throw new Error('Could not initialize 2D canvas context.');
   }
 
-  const { neumeFontHeight, neumeBaselineOffset } = measureNeumeMetrics(
-    ctx,
-    score.pageSetup,
-  );
-  const images = await preloadPageImages(pages);
-  const runningMarkers = resolveRunningMarkerPageMetadata([...pages]);
-  const renderCtx: PageRenderContext = {
-    score,
-    pages,
-    runningMarkers,
-    images,
-    neumeFontHeight,
-    neumeBaselineOffset,
-  };
+  const renderCtx = await createPageRenderContext(ctx, score, pages);
 
   const timeline = buildVideoFrameTimeline(score, pages, events, {
     totalDuration: audioDurationSec,

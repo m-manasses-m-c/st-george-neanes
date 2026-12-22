@@ -1,5 +1,5 @@
 <template>
-  <AppTooltip :tooltip="tooltip">
+  <AppTooltip :tooltip="tooltip" :other-names="optionNames">
     <template #default="{ ariaLabel }">
       <div
         ref="menu"
@@ -20,7 +20,7 @@
         </ToolbarButton>
         <div v-if="showMenu" class="menu chrome-menu" :class="direction">
           <div
-            v-for="option in options"
+            v-for="(option, index) in options"
             :key="getKey(option)"
             class="menu-item chrome-menu-item"
             @click="handleChoiceClick(option.neume)"
@@ -28,6 +28,11 @@
           >
             <NeumeIcon v-if="option.icon" :name="option.icon" :size="imgSize" />
             <span v-if="option.text" :style="textStyle">{{ option.text }}</span>
+            <!-- Without a mouse there is no tooltip, so each choice says what
+            it is. -->
+            <span v-if="touch && optionNames" class="option-name">{{
+              optionNames[index]
+            }}</span>
           </div>
         </div>
       </div>
@@ -82,6 +87,19 @@ const props = defineProps({
     type: [String, Object] as PropType<AppTooltipValue>,
     default: undefined,
   },
+  optionName: {
+    type: Function as PropType<(neume: Neume | Neume[]) => string | undefined>,
+    default: undefined,
+  },
+});
+
+// The names of the choices, unless some share one. Those differ only in
+// how they are drawn, such as where a gorgon has its dot.
+const optionNames = computed(() => {
+  const names = props.options.map(
+    ({ neume }) => props.optionName?.(neume) ?? '',
+  );
+  return new Set(names).size === names.length ? names : undefined;
 });
 
 const editorPreferences = inject(editorPreferencesKey)!;
@@ -221,6 +239,8 @@ function onMouseUp() {
     left: 50%;
     transform: translate(-50%, -50%);
     bottom: auto;
+    width: max-content;
+    max-width: 85vw;
     max-height: 75dvh;
     overflow: auto;
     z-index: 50;
@@ -228,6 +248,10 @@ function onMouseUp() {
   .menu-item {
     min-height: 48px;
     min-width: 48px;
+  }
+  .option-name {
+    margin-inline: 8px 12px;
+    font-size: 0.9375rem;
   }
 }
 </style>

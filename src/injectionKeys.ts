@@ -1,4 +1,4 @@
-import type { ComputedRef, InjectionKey } from 'vue';
+import type { ComputedRef, InjectionKey, Ref } from 'vue';
 
 import type { EditorPreferences } from './models/EditorPreferences';
 import type { AudioService } from './services/audio/AudioService';
@@ -27,3 +27,7 @@ export const pdfImporterKey: InjectionKey<PdfImporter> = Symbol();
 export const platformServiceKey: InjectionKey<IPlatformService> = Symbol();
 export const playbackServiceKey: InjectionKey<PlaybackService> = Symbol();
 export const textSearchServiceKey: InjectionKey<TextSearchService> = Symbol();
+
+// The text being searched for among the sign buttons, or '' for none.
+export const signNameQueryKey: InjectionKey<Readonly<Ref<string>>> =
+  Symbol('signNameQuery');

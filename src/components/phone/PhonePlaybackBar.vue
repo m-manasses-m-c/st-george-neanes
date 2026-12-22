@@ -1,18 +1,28 @@
 <script setup lang="ts">
 import {
+  PhArrowsOut,
   PhCaretUp,
   PhCheck,
+  PhMinus,
   PhPause,
   PhPlay,
+  PhPlus,
   PhRepeat,
   PhSkipBack,
   PhSkipForward,
-  PhSlidersHorizontal,
+  PhSpeakerHigh,
   PhStop,
 } from '@phosphor-icons/vue';
 import { useTranslation } from 'i18next-vue';
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 
+import {
+  NumberField,
+  NumberFieldContent,
+  NumberFieldDecrement,
+  NumberFieldIncrement,
+  NumberFieldInput,
+} from '@/components/ui/number-field';
 import {
   Sheet,
   SheetContent,
@@ -28,6 +38,12 @@ import {
 } from '@/services/audio/Instruments';
 import type { PlaybackOptions } from '@/services/audio/PlaybackService';
 import type { PracticeUnit } from '@/services/audio/Practice';
+import {
+  getNoteFrequency,
+  type Tuning,
+  TUNING_NOTES,
+  type TuningNote,
+} from '@/services/audio/tuning';
 
 const props = defineProps<{
   audioState: AudioState;
@@ -36,6 +52,8 @@ const props = defineProps<{
   mode: PlaybackOptions['mode'];
   instrument: PlaybackInstrument;
   speed: number;
+  tuning: Tuning;
+  diatonicIntervals: number[];
 }>();
 
 const loop = defineModel<boolean>('loop', { required: true });
@@ -47,13 +65,25 @@ const emit = defineEmits<{
   (event: 'update:mode', mode: PlaybackOptions['mode']): void;
   (event: 'update:instrument', instrument: PlaybackInstrument): void;
   (event: 'update:speed', speed: number): void;
+  (event: 'update:tuning', tuning: Tuning): void;
+  (event: 'test-tone'): void;
+  (event: 'full-screen'): void;
   (event: 'open-settings'): void;
 }>();
 
-const { t } = useTranslation();
+const { t, i18next } = useTranslation();
 const practiceTitle = usePracticeTitle();
 const unitsOpen = ref(false);
-const optionsOpen = ref(false);
+// The option whose sheet is open.
+const openOption = ref<'tracks' | 'instrument' | 'speed' | 'tuning' | null>(
+  null,
+);
+// Follows the finger on the slider; playback changes once it lets go.
+const draftSpeed = ref(props.speed);
+watch(
+  () => props.speed,
+  (speed) => (draftSpeed.value = speed),
+);
 
 const playing = computed(() => props.audioState === AudioState.Playing);
 const unitIndex = computed(() =>
@@ -79,6 +109,65 @@ const modes = computed(() => [
   },
 ]);
 
+const percent = (value: number) => `${Math.round(value * 100)}%`;
+const hertz = (note: TuningNote) =>
+  getNoteFrequency(props.tuning, note, props.diatonicIntervals).toLocaleString(
+    i18next.language,
+    { maximumFractionDigits: 1 },
+  );
+const trackNames = computed(() => ({
+  both: t(($) => $.toolbar.phone.tracksBoth, { ns: 'toolbar' }),
+  melody: t(($) => $.toolbar.phone.tracksMelody, { ns: 'toolbar' }),
+  ison: t(($) => $.toolbar.phone.tracksIson, { ns: 'toolbar' }),
+}));
+const options = computed(() => [
+  {
+    id: 'tracks' as const,
+    label: t(($) => $.dialog.playbackSettings.tracks, { ns: 'dialog' }),
+    value: trackNames.value[props.mode],
+  },
+  {
+    id: 'instrument' as const,
+    label: t(($) => $.dialog.playbackSettings.instrument, { ns: 'dialog' }),
+    value: t(($) => $.dialog.playbackSettings.instruments[props.instrument], {
+      ns: 'dialog',
+    }),
+  },
+  {
+    id: 'speed' as const,
+    label: t(($) => $.toolbar.main.speed, { ns: 'toolbar' }),
+    value: percent(props.speed),
+  },
+  {
+    id: 'tuning' as const,
+    label: t(($) => $.toolbar.phone.tuning, { ns: 'toolbar' }),
+    value: `${t(($) => $.model.note[props.tuning.note], { ns: 'model' })} ${hertz(props.tuning.note)}`,
+  },
+]);
+const optionTitle = computed(
+  () => options.value.find(({ id }) => id === openOption.value)?.label,
+);
+
+function nudgeSpeed(change: number) {
+  const speed = Math.min(3, Math.max(0.1, props.speed + change));
+  emit('update:speed', Math.round(speed * 20) / 20);
+}
+
+// Changing the note alone keeps the pitch: it starts at the frequency it
+// already had.
+function pickTuningNote(note: TuningNote) {
+  emit('update:tuning', {
+    note,
+    frequency: getNoteFrequency(props.tuning, note, props.diatonicIntervals),
+  });
+}
+
+function setFrequency(frequency: number | undefined) {
+  if (frequency !== undefined && frequency > 0) {
+    emit('update:tuning', { ...props.tuning, frequency });
+  }
+}
+
 function step(offset: number) {
   const index =
     unitIndex.value < 0
@@ -98,7 +187,7 @@ function pick(unit: PracticeUnit) {
 }
 
 function openAllSettings() {
-  optionsOpen.value = false;
+  openOption.value = null;
   emit('open-settings');
 }
 </script>
@@ -130,6 +219,18 @@ function openAllSettings() {
         <PhRepeat class="size-5" />
       </button>
     </div>
+    <div class="option-chips">
+      <button
+        v-for="option in options"
+        :key="option.id"
+        type="button"
+        aria-haspopup="dialog"
+        @click="openOption = option.id"
+      >
+        <span class="chip-label">{{ option.label }}</span>
+        <span class="chip-value">{{ option.value }}</span>
+      </button>
+    </div>
     <div class="controls">
       <button
         type="button"
@@ -143,9 +244,10 @@ function openAllSettings() {
         <PhStop weight="fill" class="size-6" />
       </button>
       <button
+        v-if="units.length"
         type="button"
         class="control"
-        :disabled="!units.length || unitIndex === 0"
+        :disabled="unitIndex === 0"
         :aria-label="$t(($) => $.toolbar.phone.previousUnit, { ns: 'toolbar' })"
         @click="step(-1)"
       >
@@ -161,9 +263,10 @@ function openAllSettings() {
         <PhPlay v-else weight="fill" class="size-7" />
       </button>
       <button
+        v-if="units.length"
         type="button"
         class="control"
-        :disabled="!units.length || unitIndex === units.length - 1"
+        :disabled="unitIndex === units.length - 1"
         :aria-label="$t(($) => $.toolbar.phone.nextUnit, { ns: 'toolbar' })"
         @click="step(1)"
       >
@@ -172,12 +275,10 @@ function openAllSettings() {
       <button
         type="button"
         class="control"
-        :aria-label="
-          $t(($) => $.toolbar.phone.playbackOptions, { ns: 'toolbar' })
-        "
-        @click="optionsOpen = true"
+        :aria-label="$t(($) => $.toolbar.phone.fullScreen, { ns: 'toolbar' })"
+        @click="emit('full-screen')"
       >
-        <PhSlidersHorizontal class="size-6" />
+        <PhArrowsOut class="size-6" />
       </button>
     </div>
 
@@ -207,18 +308,24 @@ function openAllSettings() {
       </SheetContent>
     </Sheet>
 
-    <Sheet v-model:open="optionsOpen">
-      <SheetContent side="bottom" class="phone-sheet-content">
+    <Sheet
+      :open="openOption !== null"
+      @update:open="$event || (openOption = null)"
+    >
+      <SheetContent
+        side="bottom"
+        class="phone-sheet-content"
+        :aria-describedby="undefined"
+      >
         <SheetHeader>
-          <SheetTitle class="text-base">
-            {{ $t(($) => $.toolbar.phone.playbackOptions, { ns: 'toolbar' }) }}
-          </SheetTitle>
+          <SheetTitle class="text-base">{{ optionTitle }}</SheetTitle>
         </SheetHeader>
         <div class="options">
-          <div class="option-label">
-            {{ $t(($) => $.dialog.playbackSettings.tracks, { ns: 'dialog' }) }}
-          </div>
-          <div class="segmented" role="radiogroup">
+          <div
+            v-if="openOption === 'tracks'"
+            class="segmented"
+            role="radiogroup"
+          >
             <button
               v-for="option in modes"
               :key="option.value"
@@ -230,12 +337,11 @@ function openAllSettings() {
               {{ option.label }}
             </button>
           </div>
-          <div class="option-label">
-            {{
-              $t(($) => $.dialog.playbackSettings.instrument, { ns: 'dialog' })
-            }}
-          </div>
-          <div class="instruments" role="radiogroup">
+          <div
+            v-else-if="openOption === 'instrument'"
+            class="choices"
+            role="radiogroup"
+          >
             <button
               v-for="id in PLAYBACK_INSTRUMENTS"
               :key="id"
@@ -251,20 +357,119 @@ function openAllSettings() {
               }}
             </button>
           </div>
-          <div class="option-label">
-            {{ $t(($) => $.toolbar.main.speed, { ns: 'toolbar' }) }}
-            <span class="tabular-nums">{{ Math.round(speed * 100) }}%</span>
-          </div>
-          <Slider
-            class="py-3"
-            :min="0.1"
-            :max="3"
-            :step="0.05"
-            :disabled="playing"
-            :model-value="[speed]"
-            @update:model-value="emit('update:speed', $event?.[0] ?? speed)"
-          />
-          <button type="button" class="all-settings" @click="openAllSettings">
+          <template v-else-if="openOption === 'speed'">
+            <div class="speed-value">{{ percent(draftSpeed) }}</div>
+            <div class="speed-row">
+              <button
+                type="button"
+                :disabled="speed <= 0.1"
+                :aria-label="
+                  $t(($) => $.toolbar.phone.slower, { ns: 'toolbar' })
+                "
+                @click="nudgeSpeed(-0.05)"
+              >
+                <PhMinus class="size-5" />
+              </button>
+              <Slider
+                class="flex-1 py-3"
+                :min="0.1"
+                :max="3"
+                :step="0.05"
+                :model-value="[draftSpeed]"
+                @update:model-value="draftSpeed = $event?.[0] ?? draftSpeed"
+                @value-commit="emit('update:speed', $event[0])"
+              />
+              <button
+                type="button"
+                :disabled="speed >= 3"
+                :aria-label="
+                  $t(($) => $.toolbar.phone.faster, { ns: 'toolbar' })
+                "
+                @click="nudgeSpeed(0.05)"
+              >
+                <PhPlus class="size-5" />
+              </button>
+            </div>
+            <div class="choices">
+              <button
+                v-for="value in [0.5, 0.75, 1, 1.25]"
+                :key="value"
+                type="button"
+                :aria-pressed="speed === value"
+                @click="emit('update:speed', value)"
+              >
+                {{ percent(value) }}
+              </button>
+            </div>
+          </template>
+          <template v-else-if="openOption === 'tuning'">
+            <p class="text-muted-foreground">
+              {{
+                $t(($) => $.dialog.playbackSettings.tuningDescription, {
+                  ns: 'dialog',
+                })
+              }}
+            </p>
+            <div class="tuning-notes" role="radiogroup">
+              <button
+                v-for="note in TUNING_NOTES"
+                :key="note"
+                type="button"
+                role="radio"
+                :aria-checked="tuning.note === note"
+                @click="pickTuningNote(note)"
+              >
+                <span class="font-medium">
+                  {{ $t(($) => $.model.note[note], { ns: 'model' }) }}
+                </span>
+                <span class="text-xs tabular-nums">{{ hertz(note) }}</span>
+              </button>
+            </div>
+            <div class="tuning-row">
+              <NumberField
+                class="flex-1"
+                :min="20"
+                :max="2000"
+                :step="1"
+                :step-snapping="false"
+                :format-options="{ maximumFractionDigits: 1 }"
+                :model-value="tuning.frequency"
+                @update:model-value="setFrequency"
+              >
+                <NumberFieldContent>
+                  <NumberFieldDecrement />
+                  <NumberFieldInput
+                    :aria-label="
+                      $t(($) => $.dialog.playbackSettings.tuningHertz, {
+                        ns: 'dialog',
+                      })
+                    "
+                  />
+                  <NumberFieldIncrement />
+                </NumberFieldContent>
+              </NumberField>
+              <span>
+                {{
+                  $t(($) => $.dialog.playbackSettings.hertz, { ns: 'dialog' })
+                }}
+              </span>
+              <button
+                type="button"
+                class="all-settings px-4"
+                @click="emit('test-tone')"
+              >
+                <PhSpeakerHigh class="me-1 inline size-5" />
+                {{
+                  $t(($) => $.dialog.playbackSettings.test, { ns: 'dialog' })
+                }}
+              </button>
+            </div>
+          </template>
+          <button
+            type="button"
+            class="all-settings mt-2"
+            @click="openAllSettings"
+          >
             {{
               $t(($) => $.toolbar.phone.allPlaybackSettings, { ns: 'toolbar' })
             }}
@@ -314,6 +519,40 @@ function openAllSettings() {
   color: var(--primary-foreground);
   background: var(--primary);
 }
+.option-chips {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  max-width: 520px;
+  margin: 2px auto 4px;
+}
+.option-chips button {
+  display: flex;
+  min-width: 0;
+  min-height: 44px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 4px;
+  border-radius: 10px;
+  background: var(--muted);
+  line-height: 1.2;
+}
+.chip-label,
+.chip-value {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chip-label {
+  font-size: 0.6875rem;
+  color: var(--muted-foreground);
+}
+.chip-value {
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
 .controls {
   display: flex;
   align-items: center;
@@ -334,7 +573,8 @@ function openAllSettings() {
 }
 .control:active,
 .loop-toggle:active,
-.unit-chip:active {
+.unit-chip:active,
+.option-chips button:active {
   filter: brightness(0.92);
 }
 .play {
@@ -383,12 +623,6 @@ function openAllSettings() {
 .options > * {
   flex: none;
 }
-.option-label {
-  display: flex;
-  justify-content: space-between;
-  margin-top: 8px;
-  font-weight: 500;
-}
 .segmented {
   display: flex;
   border: 1px solid var(--border);
@@ -410,25 +644,79 @@ function openAllSettings() {
   color: var(--primary-foreground);
   background: var(--primary);
 }
-.instruments {
+.choices {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
 }
-.instruments button {
+.choices button {
   min-height: 44px;
   padding: 0 14px;
   border: 1px solid var(--border);
   border-radius: 999px;
 }
-.instruments button[aria-checked='true'] {
+.choices button:is([aria-checked='true'], [aria-pressed='true']) {
   color: var(--primary-foreground);
   background: var(--primary);
   border-color: var(--primary);
 }
+.speed-value {
+  font-size: 1.5rem;
+  font-weight: 600;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.speed-row,
+.tuning-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.speed-row button {
+  display: inline-flex;
+  flex: none;
+  width: 48px;
+  height: 48px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+}
+.speed-row button:disabled {
+  opacity: 0.35;
+}
+.tuning-notes {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+}
+.tuning-notes button {
+  display: flex;
+  min-height: 52px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.tuning-notes button[aria-checked='true'] {
+  color: var(--primary-foreground);
+  background: var(--primary);
+}
+.tuning-row {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.tuning-row :deep([data-slot='number-field']) {
+  flex: 1 1 110px;
+}
+.tuning-row :deep(input) {
+  height: 44px;
+  padding-inline: 44px;
+  font-size: 1rem;
+}
 .all-settings {
   min-height: 44px;
-  margin-top: 8px;
   border: 1px solid var(--border);
   border-radius: 10px;
   font-weight: 500;
@@ -447,10 +735,18 @@ function openAllSettings() {
     margin: 0;
   }
   .unit-chip {
-    max-width: 220px;
+    max-width: 150px;
+  }
+  .option-chips {
+    flex: 1 1 0;
+    min-width: 0;
+    margin: 0;
+  }
+  .option-chips button {
+    min-height: 38px;
   }
   .controls {
-    flex: 1;
+    flex: none;
     margin: 0;
   }
   .play {

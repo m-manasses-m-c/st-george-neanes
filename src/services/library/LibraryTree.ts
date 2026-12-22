@@ -1,3 +1,5 @@
+import { matchesName } from '@/utils/matchesName';
+
 // Folder and document bookkeeping for the score library on the home page.
 // Pure functions over plain records, so the storage layer stays thin.
 
@@ -173,10 +175,6 @@ export function folderListing(
   };
 }
 
-function normalizeForSearch(text: string) {
-  return text.normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase();
-}
-
 // Folders and score documents anywhere in the library whose name contains
 // every word of the query, ignoring case and accents. Interpretation rulesets
 // are excluded from home page search results.
@@ -185,11 +183,7 @@ export function searchLibrary(
   query: string,
   sort: LibrarySort,
 ): LibraryContents {
-  const words = normalizeForSearch(query).split(/\s+/).filter(Boolean);
-  const matches = (name: string) => {
-    const text = normalizeForSearch(name);
-    return words.every((word) => text.includes(word));
-  };
+  const matches = (name: string) => matchesName(name, query);
   return {
     folders: sortItems(
       contents.folders.filter((folder) => matches(folder.name)),

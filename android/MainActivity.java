@@ -2,14 +2,18 @@ package io.github.mmanassesmc.stgeorgeneanes;
 
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.content.ClipData;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.print.PrintManager;
 import android.util.Base64;
+import android.util.Log;
+import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
+import android.view.WindowManager;
 import android.webkit.*;
 
 import org.json.JSONObject;
@@ -32,7 +36,7 @@ public final class MainActivity extends Activity {
     private static final String UPDATE_URL =
         "https://m-manasses-m-c.github.io/st-george-neanes/app-bundle.json";
     // Raised when the native shell gains features a newer editor relies on.
-    private static final int SHELL_VERSION = 2;
+    private static final int SHELL_VERSION = 3;
     private WebView editor;
     // Folder of the downloaded editor in use, or null for the built-in one.
     private File webRoot;
@@ -354,6 +358,62 @@ public final class MainActivity extends Activity {
             });
         }
 
+        // Offers a file to other apps, such as WhatsApp or email. Only the
+        // app the user picks can read it, through SharedFiles.
+        @JavascriptInterface
+        public void share(String name, String mime, String data) {
+            String title = new File(name).getName();
+            new Thread(() -> {
+                try {
+                    File dir = SharedFiles.folder(MainActivity.this);
+                    deleteTree(dir);
+                    dir.mkdirs();
+                    File file = new File(dir, title);
+                    try (OutputStream out = new FileOutputStream(file)) {
+                        out.write(Base64.decode(data, Base64.DEFAULT));
+                    }
+                    Uri uri = SharedFiles.uriFor(MainActivity.this, title);
+                    Intent send = new Intent(Intent.ACTION_SEND).setType(mime)
+                        .putExtra(Intent.EXTRA_STREAM, uri)
+                        .putExtra(Intent.EXTRA_SUBJECT, title)
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    send.setClipData(ClipData.newUri(getContentResolver(), title, uri));
+                    runOnUiThread(() -> startActivity(Intent.createChooser(send, null)));
+                } catch (IOException | RuntimeException error) {
+                    Log.e("StGeorgeNeanes", "share", error);
+                }
+            }).start();
+        }
+
+        @JavascriptInterface
+        public void keepScreenOn(boolean on) {
+            int flag = WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON;
+            runOnUiThread(() -> {
+                if (on) getWindow().addFlags(flag);
+                else getWindow().clearFlags(flag);
+            });
+        }
+
+        // Hides the clock and navigation bars. A swipe from the edge shows
+        // them for a moment.
+        @JavascriptInterface
+        public void fullScreen(boolean on) {
+            runOnUiThread(() -> {
+                if (Build.VERSION.SDK_INT >= 30) {
+                    WindowInsetsController bars = getWindow().getInsetsController();
+                    bars.setSystemBarsBehavior(
+                        WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                    if (on) bars.hide(WindowInsets.Type.systemBars());
+                    else bars.show(WindowInsets.Type.systemBars());
+                } else {
+                    getWindow().getDecorView().setSystemUiVisibility(on
+                        ? View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                            | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                        : View.SYSTEM_UI_FLAG_VISIBLE);
+                }
+            });
+        }
+
         @JavascriptInterface
         public void print() {
             runOnUiThread(() -> {
@@ -363,6 +423,17 @@ public final class MainActivity extends Activity {
                 manager.print(title, editor.createPrintDocumentAdapter(title), null);
             });
         }
+    }
+
+    // The editor closes whatever is open and cancels the event. When nothing
+    // is left to close, back leaves the app as usual.
+    @Override
+    public void onBackPressed() {
+        editor.evaluateJavascript(
+            "window.dispatchEvent(new Event('android-back', {cancelable:true}))",
+            left -> {
+                if (!"false".equals(left)) MainActivity.super.onBackPressed();
+            });
     }
 
     @Override

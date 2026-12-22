@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import {
+  PhListBullets,
   PhMagicWand,
   PhMusicNotes,
-  PhPencilSimple,
-  PhSlidersHorizontal,
+  PhPlusCircle,
   PhTextAa,
 } from '@phosphor-icons/vue';
 import { useTranslation } from 'i18next-vue';
@@ -16,13 +16,8 @@ const { t } = useTranslation();
 
 const tabs = computed(() => [
   {
-    id: 'score' as const,
-    icon: PhMusicNotes,
-    label: t(($) => $.toolbar.phone.score, { ns: 'toolbar' }),
-  },
-  {
     id: 'neumes' as const,
-    icon: PhPencilSimple,
+    icon: PhMusicNotes,
     label: t(($) => $.toolbar.phone.neumes, { ns: 'toolbar' }),
   },
   {
@@ -31,20 +26,25 @@ const tabs = computed(() => [
     label: t(($) => $.toolbar.phone.lyrics, { ns: 'toolbar' }),
   },
   {
-    id: 'style' as const,
-    icon: PhMagicWand,
-    label: t(($) => $.toolbar.phone.style, { ns: 'toolbar' }),
+    id: 'insert' as const,
+    icon: PhPlusCircle,
+    label: t(($) => $.toolbar.phone.insert, { ns: 'toolbar' }),
   },
   {
-    id: 'settings' as const,
-    icon: PhSlidersHorizontal,
-    label: t(($) => $.toolbar.phone.settings, { ns: 'toolbar' }),
+    id: 'properties' as const,
+    icon: PhListBullets,
+    label: t(($) => $.menu.view.properties, { ns: 'menu' }),
+  },
+  {
+    id: 'rules' as const,
+    icon: PhMagicWand,
+    label: t(($) => $.toolbar.phone.rules, { ns: 'toolbar' }),
   },
 ]);
 
 function select(id: PhoneTab) {
   // Tapping the open tab again closes its sheet and goes back to the score.
-  tab.value = tab.value === id && id !== 'score' ? 'score' : id;
+  tab.value = tab.value === id ? 'score' : id;
 }
 </script>
 
@@ -54,7 +54,7 @@ function select(id: PhoneTab) {
       v-for="item in tabs"
       :key="item.id"
       type="button"
-      :aria-current="tab === item.id ? 'page' : undefined"
+      :aria-expanded="tab === item.id"
       @click="select(item.id)"
     >
       <component
@@ -93,7 +93,7 @@ function select(id: PhoneTab) {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.phone-nav button[aria-current='page'] {
+.phone-nav button[aria-expanded='true'] {
   color: var(--primary);
   font-weight: 600;
 }

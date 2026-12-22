@@ -9,6 +9,8 @@ import {
 } from '@phosphor-icons/vue';
 
 defineProps<{
+  // Sing only plays the selection; Edit can also change it.
+  editing: boolean;
   canCopy: boolean;
   canPaste: boolean;
   canPlay: boolean;
@@ -40,19 +42,39 @@ const emit = defineEmits<{
       </button>
     </div>
     <div class="actions">
-      <button type="button" :disabled="!canCopy" @click="emit('cut')">
+      <button
+        v-if="editing"
+        type="button"
+        :disabled="!canCopy"
+        @click="emit('cut')"
+      >
         <PhScissors class="size-6" />
         <span>{{ $t(($) => $.menu.edit.cut, { ns: 'menu' }) }}</span>
       </button>
-      <button type="button" :disabled="!canCopy" @click="emit('copy')">
+      <button
+        v-if="editing"
+        type="button"
+        :disabled="!canCopy"
+        @click="emit('copy')"
+      >
         <PhCopy class="size-6" />
         <span>{{ $t(($) => $.menu.edit.copy, { ns: 'menu' }) }}</span>
       </button>
-      <button type="button" :disabled="!canPaste" @click="emit('paste')">
+      <button
+        v-if="editing"
+        type="button"
+        :disabled="!canPaste"
+        @click="emit('paste')"
+      >
         <PhClipboardText class="size-6" />
         <span>{{ $t(($) => $.menu.edit.paste, { ns: 'menu' }) }}</span>
       </button>
-      <button type="button" :disabled="!canCopy" @click="emit('delete')">
+      <button
+        v-if="editing"
+        type="button"
+        :disabled="!canCopy"
+        @click="emit('delete')"
+      >
         <PhTrash class="size-6" />
         <span>{{ $t(($) => $.toolbar.phone.delete, { ns: 'toolbar' }) }}</span>
       </button>

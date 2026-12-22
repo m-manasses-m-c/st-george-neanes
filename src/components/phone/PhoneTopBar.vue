@@ -1,36 +1,15 @@
 <script setup lang="ts">
 import {
-  PhArrowClockwise,
-  PhArrowCounterClockwise,
   PhCaretDown,
   PhCheck,
-  PhClipboardText,
-  PhCopy,
-  PhDotsThreeVertical,
-  PhFile,
-  PhFileAudio,
-  PhFilePdf,
   PhFilePlus,
-  PhFileVideo,
-  PhFloppyDisk,
-  PhFolderOpen,
-  PhGear,
   PhHouse,
-  PhInfo,
   PhList,
-  PhMagnifyingGlass,
-  PhMagnifyingGlassMinus,
-  PhMagnifyingGlassPlus,
-  PhPrinter,
-  PhScissors,
-  PhSelection,
-  PhSelectionAll,
   PhX,
 } from '@phosphor-icons/vue';
 
 import {
   DropdownMenu,
-  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
@@ -39,53 +18,32 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { libraryAvailable, useLibraryHome } from '@/composables/useLibraryHome';
 import { EventBus } from '@/eventBus';
-import type {
-  CloseWorkspacesArgs,
-  FileMenuViewZoomArgs,
-} from '@/ipc/ipcChannels';
-import {
-  CloseWorkspacesDisposition,
-  IpcMainChannels,
-  IpcRendererChannels,
-} from '@/ipc/ipcChannels';
+import type { CloseWorkspacesArgs } from '@/ipc/ipcChannels';
+import { CloseWorkspacesDisposition, IpcMainChannels } from '@/ipc/ipcChannels';
+
+import type { PhoneMode } from './phoneTab';
 
 defineProps<{
   title: string;
   documents: { id: string; label: string }[];
   selectedId: string;
-  canUndo: boolean;
-  canRedo: boolean;
-  reflow: boolean;
+  // Interpretation files are only written, so they have no Sing mode.
+  canSing: boolean;
 }>();
+
+const mode = defineModel<PhoneMode>('mode', { required: true });
 
 const emit = defineEmits<{
   (event: 'select-document', id: string): void;
-  (event: 'update:reflow', enabled: boolean): void;
-  (event: 'select-range'): void;
-  (event: 'import-pdf'): void;
-  (event: 'export-pdf'): void;
-  (event: 'export-mp3'): void;
-  (event: 'export-mp4'): void;
+  (event: 'open-menu'): void;
 }>();
 
 const libraryHome = useLibraryHome();
 
-function send(channel: IpcMainChannels, args?: unknown) {
-  EventBus.$emit(channel, args);
-}
-
-function zoom(args: FileMenuViewZoomArgs) {
-  send(IpcMainChannels.FileMenuViewZoom, args);
-}
-
 function closeDocument() {
-  send(IpcMainChannels.CloseWorkspaces, {
+  EventBus.$emit(IpcMainChannels.CloseWorkspaces, {
     disposition: CloseWorkspacesDisposition.SELF,
   } as CloseWorkspacesArgs);
-}
-
-function openScore() {
-  EventBus.$emit(IpcRendererChannels.OpenScoreDialog);
 }
 
 const itemClass = 'min-h-11 gap-3 text-sm';
@@ -102,76 +60,6 @@ const itemClass = 'min-h-11 gap-3 text-sm';
     >
       <PhHouse class="size-6" />
     </button>
-    <DropdownMenu>
-      <DropdownMenuTrigger as-child>
-        <button
-          type="button"
-          class="phone-icon-button"
-          :aria-label="$t(($) => $.toolbar.phone.menu, { ns: 'toolbar' })"
-        >
-          <PhList class="size-6" />
-        </button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" class="w-64">
-        <DropdownMenuItem
-          :class="itemClass"
-          @select="send(IpcMainChannels.FileMenuNewScore)"
-        >
-          <PhFilePlus />
-          {{ $t(($) => $.menu.file.new, { ns: 'menu' }) }}
-        </DropdownMenuItem>
-        <DropdownMenuItem :class="itemClass" @select="openScore">
-          <PhFolderOpen />
-          {{ $t(($) => $.menu.file.open, { ns: 'menu' }) }}
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          :class="itemClass"
-          @select="send(IpcMainChannels.FileMenuSave)"
-        >
-          <PhFloppyDisk />
-          {{ $t(($) => $.menu.file.save, { ns: 'menu' }) }}
-        </DropdownMenuItem>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem :class="itemClass" @select="emit('import-pdf')">
-          <PhFilePdf />
-          {{ $t(($) => $.dialog.importPdf.title, { ns: 'dialog' }) }}
-        </DropdownMenuItem>
-        <DropdownMenuItem :class="itemClass" @select="emit('export-mp3')">
-          <PhFileAudio />
-          {{ $t(($) => $.toolbar.mp3.export, { ns: 'toolbar' }) }}
-        </DropdownMenuItem>
-        <DropdownMenuItem :class="itemClass" @select="emit('export-mp4')">
-          <PhFileVideo />
-          {{ $t(($) => $.toolbar.mp4.export, { ns: 'toolbar' }) }}
-        </DropdownMenuItem>
-        <DropdownMenuItem :class="itemClass" @select="emit('export-pdf')">
-          <PhPrinter />
-          {{ $t(($) => $.menu.file.exportAsPdf, { ns: 'menu' }) }}
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          :class="itemClass"
-          @select="send(IpcMainChannels.FileMenuPageSetup)"
-        >
-          <PhFile />
-          {{ $t(($) => $.menu.file.pageSetup, { ns: 'menu' }) }}
-        </DropdownMenuItem>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem
-          :class="itemClass"
-          @select="send(IpcMainChannels.FileMenuPreferences)"
-        >
-          <PhGear />
-          {{ $t(($) => $.menu.edit.preferences, { ns: 'menu' }) }}
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          :class="itemClass"
-          @select="send(IpcMainChannels.OpenAboutDialog)"
-        >
-          <PhInfo />
-          {{ $t(($) => $.menu.help.about, { ns: 'menu' }) }}
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
 
     <DropdownMenu>
       <DropdownMenuTrigger as-child>
@@ -203,7 +91,7 @@ const itemClass = 'min-h-11 gap-3 text-sm';
         <DropdownMenuSeparator />
         <DropdownMenuItem
           :class="itemClass"
-          @select="send(IpcMainChannels.FileMenuNewScore)"
+          @select="EventBus.$emit(IpcMainChannels.FileMenuNewScore)"
         >
           <PhFilePlus />
           {{ $t(($) => $.menu.file.new, { ns: 'menu' }) }}
@@ -215,109 +103,33 @@ const itemClass = 'min-h-11 gap-3 text-sm';
       </DropdownMenuContent>
     </DropdownMenu>
 
-    <button
-      type="button"
-      class="phone-icon-button"
-      :disabled="!canUndo"
-      :aria-label="$t(($) => $.menu.edit.undo, { ns: 'menu' })"
-      @click="send(IpcMainChannels.FileMenuUndo)"
+    <div
+      v-if="canSing"
+      class="phone-mode"
+      role="radiogroup"
+      :aria-label="$t(($) => $.toolbar.phone.mode, { ns: 'toolbar' })"
     >
-      <PhArrowCounterClockwise class="size-6" />
-    </button>
-    <button
-      type="button"
-      class="phone-icon-button"
-      :disabled="!canRedo"
-      :aria-label="$t(($) => $.menu.edit.redo, { ns: 'menu' })"
-      @click="send(IpcMainChannels.FileMenuRedo)"
-    >
-      <PhArrowClockwise class="size-6" />
-    </button>
+      <button
+        v-for="id in ['sing', 'edit'] as const"
+        :key="id"
+        type="button"
+        role="radio"
+        :aria-checked="mode === id"
+        @click="mode = id"
+      >
+        {{ $t(($) => $.toolbar.phone[id], { ns: 'toolbar' }) }}
+      </button>
+    </div>
 
-    <DropdownMenu>
-      <DropdownMenuTrigger as-child>
-        <button
-          type="button"
-          class="phone-icon-button"
-          :aria-label="$t(($) => $.toolbar.phone.more, { ns: 'toolbar' })"
-        >
-          <PhDotsThreeVertical class="size-6" />
-        </button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" class="w-64">
-        <DropdownMenuCheckboxItem
-          class="min-h-11 text-sm"
-          :model-value="reflow"
-          @update:model-value="emit('update:reflow', $event === true)"
-        >
-          {{ $t(($) => $.toolbar.phone.reflow, { ns: 'toolbar' }) }}
-        </DropdownMenuCheckboxItem>
-        <DropdownMenuItem
-          v-if="!reflow"
-          :class="itemClass"
-          @select="zoom({ type: 'fit', mode: 'page-width' })"
-        >
-          <PhFile />
-          {{ $t(($) => $.menu.view.zoom.pageWidth, { ns: 'menu' }) }}
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          :class="itemClass"
-          @select="zoom({ type: 'zoom-in' })"
-        >
-          <PhMagnifyingGlassPlus />
-          {{ $t(($) => $.menu.view.zoom.zoomIn, { ns: 'menu' }) }}
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          :class="itemClass"
-          @select="zoom({ type: 'zoom-out' })"
-        >
-          <PhMagnifyingGlassMinus />
-          {{ $t(($) => $.menu.view.zoom.zoomOut, { ns: 'menu' }) }}
-        </DropdownMenuItem>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem :class="itemClass" @select="emit('select-range')">
-          <PhSelection />
-          {{
-            $t(($) => $.dialog.playbackSettings.selectRange, { ns: 'dialog' })
-          }}
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          :class="itemClass"
-          @select="send(IpcMainChannels.FileMenuCut)"
-        >
-          <PhScissors />
-          {{ $t(($) => $.menu.edit.cut, { ns: 'menu' }) }}
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          :class="itemClass"
-          @select="send(IpcMainChannels.FileMenuCopy)"
-        >
-          <PhCopy />
-          {{ $t(($) => $.menu.edit.copy, { ns: 'menu' }) }}
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          :class="itemClass"
-          @select="send(IpcMainChannels.FileMenuPaste)"
-        >
-          <PhClipboardText />
-          {{ $t(($) => $.menu.edit.paste, { ns: 'menu' }) }}
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          :class="itemClass"
-          @select="send(IpcMainChannels.FileMenuSelectAll)"
-        >
-          <PhSelectionAll />
-          {{ $t(($) => $.menu.edit.selectAll, { ns: 'menu' }) }}
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          :class="itemClass"
-          @select="send(IpcMainChannels.FileMenuFind)"
-        >
-          <PhMagnifyingGlass />
-          {{ $t(($) => $.menu.edit.find, { ns: 'menu' }) }}
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <button
+      type="button"
+      class="phone-icon-button"
+      aria-haspopup="dialog"
+      :aria-label="$t(($) => $.toolbar.phone.menu, { ns: 'toolbar' })"
+      @click="emit('open-menu')"
+    >
+      <PhList class="size-6" />
+    </button>
   </header>
 </template>
 
@@ -362,12 +174,28 @@ const itemClass = 'min-h-11 gap-3 text-sm';
   height: 44px;
   border-radius: 999px;
 }
-.phone-icon-button:disabled {
-  opacity: 0.4;
-}
 .phone-title:active,
 .phone-icon-button:active {
   background: var(--chrome-hover, rgb(0 0 0 / 8%));
+}
+.phone-mode {
+  display: flex;
+  flex: none;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--muted);
+}
+.phone-mode button {
+  min-height: 38px;
+  padding: 0 14px;
+  border-radius: 999px;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--muted-foreground);
+}
+.phone-mode button[aria-checked='true'] {
+  color: var(--primary-foreground);
+  background: var(--primary);
 }
 /* Narrow phones: tighter buttons leave room for the title. */
 @media (max-width: 400px) {
@@ -378,11 +206,18 @@ const itemClass = 'min-h-11 gap-3 text-sm';
   .phone-icon-button {
     width: 40px;
   }
+  .phone-mode button {
+    padding: 0 10px;
+    font-size: 0.8125rem;
+  }
 }
 @media (max-height: 520px) {
   .phone-top-bar {
     min-height: 44px;
     padding: 0 4px;
+  }
+  .phone-mode button {
+    min-height: 34px;
   }
 }
 </style>

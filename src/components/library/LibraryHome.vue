@@ -444,12 +444,12 @@ import {
   PhMusicNotesSimple,
   PhPencilSimple,
   PhPlus,
+  PhShareNetwork,
   PhTrash,
   PhUploadSimple,
   PhX,
 } from '@phosphor-icons/vue';
 import { useTranslation } from 'i18next-vue';
-import JSZip from 'jszip';
 import {
   computed,
   nextTick,
@@ -497,6 +497,7 @@ import { LibraryEvents, useLibraryHome } from '@/composables/useLibraryHome';
 import { usePhoneLayout } from '@/composables/usePhoneLayout';
 import { EventBus } from '@/eventBus';
 import { Score } from '@/models/Score';
+import { canShareFile, shareFile } from '@/services/ipc/shareFile';
 import {
   createDocument,
   createFolder,
@@ -523,6 +524,7 @@ import {
   folderTree,
   searchLibrary,
 } from '@/services/library/LibraryTree';
+import { createScoreFile } from '@/services/library/scoreFile';
 import { SaveService } from '@/services/SaveService';
 import { downloadFile } from '@/utils/downloadFile';
 import { readScoreFile } from '@/utils/readScoreFile';
@@ -818,13 +820,8 @@ async function confirmDelete() {
 
 async function download(doc: LibraryDocument) {
   try {
-    const zip = new JSZip();
-    zip.file(`${doc.name}.byzx`, await readDocument(doc.id));
-    const file = await zip.generateAsync({
-      type: 'blob',
-      compression: 'DEFLATE',
-    });
-    await downloadFile(`${doc.name}.byz`, file);
+    const file = await createScoreFile(doc.name, await readDocument(doc.id));
+    await downloadFile(file.name, file);
   } catch (error) {
     showError(
       t(($) => $.toolbar.library.download, { ns: 'toolbar' }),
@@ -832,6 +829,22 @@ async function download(doc: LibraryDocument) {
     );
   }
 }
+
+async function share(doc: LibraryDocument) {
+  try {
+    await shareFile(
+      await createScoreFile(doc.name, await readDocument(doc.id)),
+    );
+  } catch (error) {
+    showError(
+      t(($) => $.toolbar.phone.shareFailed, { ns: 'toolbar' }),
+      error,
+    );
+  }
+}
+const canShareScores = canShareFile(
+  new File([], 'score.byz', { type: 'application/octet-stream' }),
+);
 
 function folderActions(folder: LibraryFolder): LibraryItemAction[] {
   return [
@@ -877,6 +890,15 @@ function documentActions(doc: LibraryDocument): LibraryItemAction[] {
           ),
         ),
     },
+    ...(canShareScores
+      ? [
+          {
+            label: t(($) => $.toolbar.phone.share, { ns: 'toolbar' }),
+            icon: PhShareNetwork,
+            run: () => void share(doc),
+          },
+        ]
+      : []),
     {
       label: t(($) => $.toolbar.library.download, { ns: 'toolbar' }),
       icon: PhDownloadSimple,

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, inject } from 'vue';
 
 import { Kbd, KbdGroup } from '@/components/ui/kbd';
 import {
@@ -7,11 +7,15 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from '@/components/ui/tooltip';
+import { signNameQueryKey } from '@/injectionKeys';
+import { matchesName } from '@/utils/matchesName';
 
 import type { AppTooltipValue } from './AppTooltip.types';
 
 const props = defineProps<{
   tooltip?: AppTooltipValue;
+  // Names of the choices this button offers, which a search also finds.
+  otherNames?: string[];
 }>();
 
 const shortcutKeyGlyphs: Record<string, string> = {
@@ -42,6 +46,17 @@ const shortcutKeyGlyphs: Record<string, string> = {
   up: '↑',
 };
 
+// While a search surrounds this button, only a matching name stays visible.
+const nameQuery = inject(signNameQueryKey, undefined);
+const matchesSearch = computed(
+  () =>
+    !nameQuery?.value ||
+    (tooltipDetails.value != null &&
+      [tooltipDetails.value.label, ...(props.otherNames ?? [])].some((name) =>
+        matchesName(name, nameQuery.value),
+      )),
+);
+
 const tooltipDetails = computed(() => {
   const tooltip = props.tooltip;
 
@@ -69,8 +84,13 @@ function getShortcutKeyDisplayText(key: string) {
 </script>
 
 <template>
-  <Tooltip :disabled="!tooltip">
-    <TooltipTrigger as-child :aria-label="tooltipDetails?.ariaLabel">
+  <Tooltip v-if="matchesSearch" :disabled="!tooltip">
+    <!-- data-name is what pressing and holding a button shows on a phone. -->
+    <TooltipTrigger
+      as-child
+      :aria-label="tooltipDetails?.ariaLabel"
+      :data-name="tooltipDetails?.label"
+    >
       <!--
         The default slot must have exactly one root element: it is forwarded to
         TooltipTrigger via as-child, which merges trigger props/behavior onto the

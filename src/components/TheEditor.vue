@@ -4,11 +4,19 @@ import 'vue3-tabs-chrome/dist/vue3-tabs-chrome.css';
 import {
   PhArrowLineLeft,
   PhArrowLineRight,
+  PhArrowsIn,
   PhFilePdf,
+  PhMagnifyingGlass,
+  PhPause,
+  PhPlay,
   PhX,
   PhXCircle,
 } from '@phosphor-icons/vue';
-import { createReusableTemplate, useLocalStorage } from '@vueuse/core';
+import {
+  createReusableTemplate,
+  useEventListener,
+  useLocalStorage,
+} from '@vueuse/core';
 import { getFontEmbedCSS, toPng } from 'html-to-image';
 import i18next from 'i18next';
 import { useTranslation } from 'i18next-vue';
@@ -22,6 +30,7 @@ import {
   provide,
   reactive,
   ref,
+  shallowRef,
   type StyleValue,
   toRaw,
   useTemplateRef,
@@ -59,10 +68,21 @@ import NeumeSelector from '@/components/NeumeSelector.vue';
 import PageSetupDialog from '@/components/PageSetupDialog.vue';
 import ParagraphStylesDialog from '@/components/ParagraphStylesDialog.vue';
 import PhoneBottomNav from '@/components/phone/PhoneBottomNav.vue';
+import PhoneEditBar from '@/components/phone/PhoneEditBar.vue';
+import PhoneHoldName from '@/components/phone/PhoneHoldName.vue';
 import PhoneInsertGrid from '@/components/phone/PhoneInsertGrid.vue';
+import PhoneMenu from '@/components/phone/PhoneMenu.vue';
 import PhonePlaybackBar from '@/components/phone/PhonePlaybackBar.vue';
 import PhoneSelectionBar from '@/components/phone/PhoneSelectionBar.vue';
-import type { PhoneEditTab, PhoneTab } from '@/components/phone/phoneTab';
+import PhoneShareSheet from '@/components/phone/PhoneShareSheet.vue';
+import PhoneSignPalette from '@/components/phone/PhoneSignPalette.vue';
+import type {
+  PhoneMarkGroup,
+  PhoneMenuAction,
+  PhoneMode,
+  PhoneSignGroup,
+  PhoneTab,
+} from '@/components/phone/phoneTab';
 import PhoneTopBar from '@/components/phone/PhoneTopBar.vue';
 import PlaybackSettingsDialog from '@/components/PlaybackSettingsDialog.vue';
 import type { InspectorContext } from '@/components/properties/InspectorContext';
@@ -96,6 +116,7 @@ import { Spinner } from '@/components/ui/spinner';
 import WorkspaceDockLayout from '@/components/WorkspaceDockLayout.vue';
 import { useEditorServices } from '@/composables/useEditorServices';
 import { useFootnoteProperties } from '@/composables/useFootnoteProperties';
+import { useKeepAwake } from '@/composables/useKeepAwake';
 import type {
   LibraryNewArgs,
   LibraryOpenArgs,
@@ -259,6 +280,7 @@ import {
   ruleSeparator,
 } from '@/services/audio/Ruleset';
 import { loadSamples } from '@/services/audio/Samples';
+import type { Tuning } from '@/services/audio/tuning';
 import {
   type DocumentSaveResult,
   saveDocument,
@@ -288,6 +310,7 @@ import {
   LatexExporterOptions,
   LatexFontFaceResolutionError,
 } from '@/services/integration/LatexExporter';
+import { canShareFile } from '@/services/ipc/shareFile';
 import {
   LayoutService,
   type OverlayDiagnosticsContext,
@@ -298,6 +321,7 @@ import {
   readDocument as readLibraryDocument,
   writeDocument as writeLibraryDocument,
 } from '@/services/library/LibraryStore';
+import { createScoreFile } from '@/services/library/scoreFile';
 import { createParagraphStyleUpdateCommands } from '@/services/paragraphStyles';
 import {
   PlaybackScrollTracker,
@@ -3603,7 +3627,7 @@ function addMartyriaFromPhone() {
     selectedElement.value?.elementType === ElementType.Martyria &&
     !(selectedElement.value as MartyriaElement).auto
   ) {
-    phoneEditTab.value = 'selected';
+    phoneTab.value = 'neumes';
   }
 }
 
@@ -4400,6 +4424,10 @@ function onKeydown(event: KeyboardEvent) {
     flushPendingRichTextEditors(selectedWorkspace.value);
     blurActiveElement();
     event.preventDefault();
+    return;
+  }
+
+  if (phoneSinging.value) {
     return;
   }
 
@@ -7774,7 +7802,6 @@ function insertRuleSeparator() {
   }
   const index = selectedElementIndex.value + 1;
   addScoreElement(ruleSeparator(), index);
-  phoneEditTab.value = 'neumes';
   selectedElement.value = activeElements.value[index + 1];
   save();
 }
@@ -7787,7 +7814,6 @@ function endRule() {
     toggleLineBreak(null);
   }
   selectedElement.value = activeElements.value[selectedElementIndex.value + 1];
-  phoneEditTab.value = 'neumes';
 }
 
 function updateInterpretationRules(rules: InterpretationRule[]) {
@@ -8790,9 +8816,21 @@ watch(practiceLoop, (enabled) => audioService.setPracticeLoop(enabled));
 // fills the screen, playback sits at the bottom, and the side panes open one
 // at a time as a sheet chosen from the bottom tabs.
 const [DefineContextualToolbar, ReuseContextualToolbar] =
-  createReusableTemplate();
+  createReusableTemplate<{ group?: PhoneMarkGroup }>();
+// A phone opens a score to sing from it. Edit adds the writing tools.
+const phoneMode = ref<PhoneMode>('sing');
+const phoneSinging = computed(
+  () =>
+    phoneLayout.value && phoneMode.value === 'sing' && !score.value.isRuleset,
+);
 const phoneTab = ref<PhoneTab>('score');
-const phoneEditTab = ref<PhoneEditTab>('neumes');
+const phoneSignGroup = ref<PhoneSignGroup>('common');
+const phoneSignQuery = ref('');
+// Shows the tools of a selected element that is not a neume.
+const phoneShowOtherTools = ref(false);
+const phoneMenuOpen = ref(false);
+const phoneShareFile = shallowRef<File | null>(null);
+const phoneFullScreen = ref(false);
 // True while an interpretation rule is open on the phone, so its sheet grows.
 const phoneStyleEditing = ref(false);
 // Dragging the handle at the top of a sheet up makes it tall, dragging it
@@ -8829,22 +8867,27 @@ const phonePaneByTab: Record<PhoneTab, WorkspacePaneId | null> = {
   score: null,
   neumes: 'neume-selector',
   lyrics: 'lyrics',
-  style: 'interpretation',
-  settings: 'properties',
+  insert: 'neume-selector',
+  properties: 'properties',
+  rules: 'interpretation',
 };
 const phonePane = computed(() =>
-  phoneLayout.value ? phonePaneByTab[phoneTab.value] : null,
+  phoneLayout.value && !phoneSinging.value
+    ? phonePaneByTab[phoneTab.value]
+    : null,
 );
 const phoneTabTitle = computed(() => {
   switch (phoneTab.value) {
-    case 'neumes':
-      return t(($) => $.toolbar.phone.neumes, { ns: 'toolbar' });
     case 'lyrics':
       return t(($) => $.toolbar.phone.lyrics, { ns: 'toolbar' });
-    case 'style':
-      return t(($) => $.toolbar.phone.style, { ns: 'toolbar' });
+    case 'insert':
+      return t(($) => $.toolbar.phone.insert, { ns: 'toolbar' });
+    case 'properties':
+      return t(($) => $.menu.view.properties, { ns: 'menu' });
+    case 'rules':
+      return t(($) => $.menu.view.interpretation, { ns: 'menu' });
     default:
-      return t(($) => $.toolbar.phone.settings, { ns: 'toolbar' });
+      return t(($) => $.toolbar.phone.neumes, { ns: 'toolbar' });
   }
 });
 const phoneDocuments = computed(() =>
@@ -8865,7 +8908,229 @@ const hasContextualToolbar = computed(() =>
     'drop-cap',
   ].includes(inspectorContext.value.kind),
 );
-// Tapping an element on the score opens the edit sheet on its Selected tab.
+const hasOtherTools = computed(
+  () => hasContextualToolbar.value && inspectorContext.value.kind !== 'neume',
+);
+watch(hasOtherTools, (available) => {
+  phoneShowOtherTools.value = available;
+});
+
+function setPhoneMode(mode: PhoneMode) {
+  phoneMode.value = mode;
+  phoneTab.value = 'score';
+  phoneSelecting.value = false;
+  if (mode === 'sing') {
+    searchTextPanelIsOpen.value = false;
+    blurActiveElement();
+    // Only a neume can say where to play from.
+    if (!(selectedElement.value instanceof NoteElement)) {
+      selectedElement.value = null;
+      selectedLyrics.value = null;
+    }
+  }
+}
+
+// In Sing, the score is read and played but not changed: a tap on a neume,
+// or on the text below it, moves playback there and reaches nothing else.
+function onPhoneScoreClick(event: MouseEvent) {
+  if (!phoneSinging.value) {
+    // Tapping the selected neume again brings its signs back.
+    if (
+      phoneLayout.value &&
+      !phoneSelecting.value &&
+      phoneTab.value === 'score' &&
+      selectedElement.value !== null &&
+      getPressedNeume(event) === selectedElement.value &&
+      !(event.target as Element).closest('[contenteditable]')
+    ) {
+      phoneTab.value = 'neumes';
+    }
+    return;
+  }
+  event.preventDefault();
+  event.stopPropagation();
+  const element = getPressedNeume(event);
+  if (element !== null) {
+    pageHandlers.selectElement(element);
+  }
+}
+function blockWhileSinging(event: Event) {
+  if (phoneSinging.value) {
+    event.preventDefault();
+    event.stopPropagation();
+  }
+}
+
+// The full screen view hides everything but the score, for a chant stand.
+function setPhoneFullScreen(on: boolean) {
+  phoneFullScreen.value = on;
+  if (window.AndroidDocuments) {
+    window.AndroidDocuments.fullScreen?.(on);
+  } else if (on) {
+    // Not offered on iPhones, where the app's own bars still go away.
+    document.documentElement.requestFullscreen?.().catch(console.warn);
+  } else if (document.fullscreenElement) {
+    void document.exitFullscreen();
+  }
+}
+useEventListener(document, 'fullscreenchange', () => {
+  if (!document.fullscreenElement) {
+    phoneFullScreen.value = false;
+  }
+});
+watch([phoneLayout, () => libraryHome.visible.value], () => {
+  if (phoneFullScreen.value) {
+    setPhoneFullScreen(false);
+  }
+});
+useKeepAwake(
+  computed(
+    () =>
+      isTouchDevice() &&
+      (phoneFullScreen.value || audioService.state === AudioState.Playing),
+  ),
+);
+
+// Android's back button closes what is on top before it leaves the app. The
+// app stays open while this event is canceled.
+useEventListener(window, 'android-back', (event: Event) => {
+  if (phoneFullScreen.value) {
+    setPhoneFullScreen(false);
+  } else if (
+    // One that is closing can still be on the page while it fades.
+    document.querySelector(
+      ':is([role="dialog"], [role="alertdialog"], [role="menu"])[data-state="open"]',
+    )
+  ) {
+    (document.activeElement ?? document.body).dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+    );
+  } else if (libraryHome.visible.value) {
+    return;
+  } else if (phoneSelecting.value) {
+    closePhoneSelection();
+  } else if (phonePane.value !== null) {
+    phoneTab.value = 'score';
+  } else {
+    libraryHome.show();
+  }
+  event.preventDefault();
+});
+
+function onPhoneMenuAction(action: PhoneMenuAction) {
+  switch (action) {
+    case 'import-pdf':
+      pdfPicker.value?.click();
+      break;
+    case 'print':
+      onClickPrintScore();
+      break;
+    case 'share-score':
+      void shareScore();
+      break;
+    case 'share-pdf':
+      void sharePdf();
+      break;
+    case 'share-mp3':
+      void exportMedia('mp3');
+      break;
+    case 'share-mp4':
+      void exportMedia('mp4');
+      break;
+    case 'full-screen':
+      setPhoneFullScreen(true);
+      break;
+    case 'select-range':
+      startPhoneSelection(
+        selectedElement.value instanceof NoteElement
+          ? selectedElement.value
+          : null,
+      );
+      break;
+    case 'playback-settings':
+      openPlaybackSettingsDialog();
+      break;
+  }
+}
+
+// Hands a finished file to the user. Phones that can share it ask where it
+// should go; everywhere else it is saved.
+async function deliverFile(name: string, data: Blob) {
+  const file = new File([data], name, { type: data.type });
+  if (phoneLayout.value && canShareFile(file)) {
+    phoneShareFile.value = file;
+  } else {
+    await downloadFile(name, file);
+  }
+}
+
+function exportName() {
+  return getFileName(selectedWorkspace.value, false).replace(/\.byzx?$/i, '');
+}
+
+async function shareScore() {
+  try {
+    prepareWorkspaceForSerialization(selectedWorkspace.value);
+    const file = await createScoreFile(
+      exportName(),
+      JSON.stringify(SaveService.SaveScoreToJson(score.value)),
+    );
+    await deliverFile(file.name, file);
+  } catch (error) {
+    console.error(error);
+    toast.error(t(($) => $.toolbar.phone.shareFailed, { ns: 'toolbar' }));
+  }
+}
+
+async function sharePdf() {
+  if (exportingMedia) {
+    return;
+  }
+  exportingMedia = true;
+  const id = toast.loading(
+    t(($) => $.toolbar.phone.creatingPdf, { ns: 'toolbar' }),
+  );
+  try {
+    const { exportPagesAsPdf } = await import('@/services/audio/Mp4Export');
+    const pdf = await withPageLayout(() =>
+      exportPagesAsPdf(
+        score.value,
+        pages.value.filter((page) => !page.isEmpty),
+      ),
+    );
+    await deliverFile(exportName() + '.pdf', pdf);
+  } catch (error) {
+    console.error(error);
+    toast.error(t(($) => $.toolbar.phone.pdfFailed, { ns: 'toolbar' }));
+  } finally {
+    exportingMedia = false;
+    toast.dismiss(id);
+  }
+}
+
+// Changes how playback sounds. Notes are timed and tuned before they play, so
+// a running playback starts again from the note it had reached.
+function changePlayback(change: () => void) {
+  const playing = audioService.state === AudioState.Playing;
+  const element = audioElement.value;
+  if (audioService.state !== AudioState.Stopped) {
+    stopAudio();
+  }
+  change();
+  if (playing && element) {
+    selectedElement.value = element;
+    void playAudio();
+  }
+}
+
+function updatePhoneTuning(tuning: Tuning) {
+  changePlayback(() => {
+    updatePlaybackOptions({ ...effectiveAudioOptions.value, tuning });
+    saveAudioOptions();
+  });
+}
+
+// Tapping an element on the score in Edit opens the sheet with its signs.
 // Selections made by the app itself (opening a file, jumping to a lesson
 // unit, playback) do not, so only a selection right after a tap counts.
 let phoneScoreTapTime = -Infinity;
@@ -8991,6 +9256,7 @@ watch([selectedWorkspaceId, phoneLayout], () => {
 watch(selectedElement, (element) => {
   if (
     !phoneLayout.value ||
+    phoneSinging.value ||
     phoneSelecting.value ||
     element == null ||
     performance.now() - phoneScoreTapTime > 1000 ||
@@ -9000,7 +9266,6 @@ watch(selectedElement, (element) => {
     return;
   }
   phoneTab.value = 'neumes';
-  phoneEditTab.value = 'selected';
 });
 // A sheet covers part of the score, so keep the selected element in view.
 function revealSelectionAboveSheet() {
@@ -9029,10 +9294,8 @@ watch(phonePane, (pane) => {
 });
 // Waits for the sheet to finish changing height.
 watch(phoneSheetTall, () => setTimeout(revealSelectionAboveSheet, 220));
-watch(phoneTab, (tab, previous) => {
-  if (tab === 'neumes' && previous !== 'neumes') {
-    phoneEditTab.value = hasContextualToolbar.value ? 'selected' : 'neumes';
-  }
+watch(phoneTab, () => {
+  phoneSignQuery.value = '';
 });
 
 function playExercise(unit: PracticeUnit | undefined = currentUnit.value) {
@@ -9109,10 +9372,7 @@ async function exportMedia(kind: 'mp3' | 'mp4') {
       toast.warning(t(($) => $.toolbar.mp3.empty, { ns: 'toolbar' }));
       return;
     }
-    const name = getFileName(selectedWorkspace.value, false).replace(
-      /\.byzx?$/i,
-      '',
-    );
+    const name = exportName();
     const mix = {
       ...options,
       samples: await loadSamples(options.instrument),
@@ -9120,7 +9380,7 @@ async function exportMedia(kind: 'mp3' | 'mp4') {
     if (kind === 'mp3') {
       const { exportMp3 } = await import('@/services/audio/Mp3Export');
       const audio = await exportMp3(events, mix);
-      await downloadFile(name + '.mp3', audio);
+      await deliverFile(name + '.mp3', audio);
     } else {
       const { exportMp4 } = await import('@/services/audio/Mp4Export');
       let shown = 0;
@@ -9142,7 +9402,7 @@ async function exportMedia(kind: 'mp3' | 'mp4') {
           },
         ),
       );
-      await downloadFile(name + '.mp4', video);
+      await deliverFile(name + '.mp4', video);
     }
   } catch (error) {
     console.error(error);
@@ -9463,6 +9723,7 @@ function recalculateTextBoxHeights() {
 }
 
 function onFileMenuNewScore() {
+  phoneMode.value = 'edit';
   const workspace = new Workspace();
   workspace.tempFileName = getTempFilename();
   workspace.score = createDefaultScore();
@@ -9542,6 +9803,7 @@ function onLibraryOpen(args: LibraryOpenArgs) {
   const existing = workspaces.value.find((x) => x.libraryId === args.id);
   if (existing != null) {
     selectedWorkspace.value = existing as Workspace;
+    setPhoneMode('sing');
     libraryHome.hide();
     return;
   }
@@ -9555,9 +9817,7 @@ function onLibraryOpen(args: LibraryOpenArgs) {
     workspace.hasUnsavedChanges = repairedFootnoteReferences;
     workspace.score = score;
     addLibraryWorkspace(workspace);
-    if (score.isRuleset) {
-      phoneTab.value = 'score';
-    }
+    setPhoneMode('sing');
     selectedElement.value = score.isRuleset
       ? score.staff.elements.at(-1)!
       : null;
@@ -9588,9 +9848,8 @@ async function onLibraryNew(
     if (linkTo && linkTo === selectedWorkspace.value) {
       selectRuleset(document.id);
     }
-    if (score.isRuleset) {
-      phoneTab.value = 'neumes';
-    }
+    phoneMode.value = 'edit';
+    phoneTab.value = score.isRuleset ? 'neumes' : 'score';
     const workspace = new Workspace();
     workspace.libraryId = document.id;
     workspace.tempFileName = document.name;
@@ -11798,24 +12057,15 @@ function renderTabLabel(tab: Tab) {
       @export-mp4="exportMedia('mp4')"
     />
     <PhoneTopBar
-      v-if="phoneLayout"
+      v-if="phoneLayout && !phoneFullScreen"
+      :mode="phoneMode"
       :title="getFileName(selectedWorkspace)"
       :documents="phoneDocuments"
       :selected-id="selectedWorkspaceId"
-      :can-undo="canUndo"
-      :can-redo="canRedo"
-      :reflow="phoneReflow"
-      @update:reflow="setPhoneReflow"
-      @select-range="
-        startPhoneSelection(
-          selectedElement instanceof NoteElement ? selectedElement : null,
-        )
-      "
+      :can-sing="!score.isRuleset"
+      @update:mode="setPhoneMode"
       @select-document="selectedWorkspaceId = $event"
-      @import-pdf="pdfPicker?.click()"
-      @export-mp3="exportMedia('mp3')"
-      @export-mp4="exportMedia('mp4')"
-      @export-pdf="isBrowser ? onClickPrintScore() : onFileMenuExportAsPdf()"
+      @open-menu="phoneMenuOpen = true"
     />
     <ToolbarMain
       v-if="!phoneLayout"
@@ -11921,14 +12171,14 @@ function renderTabLabel(tab: Tab) {
     </div>
     <div class="content">
       <PhoneBottomNav
-        v-if="phoneLayout"
+        v-if="phoneLayout && !phoneSinging && !phoneFullScreen"
         v-model="phoneTab"
         class="phone-nav-rail"
       />
       <WorkspaceDockLayout
         :phone="phoneLayout"
         :phone-pane="phonePane"
-        :phone-sheet-expanded="phoneTab === 'style' && phoneStyleEditing"
+        :phone-sheet-expanded="phoneTab === 'rules' && phoneStyleEditing"
         :phone-sheet-tall="phoneSheetTall"
         :developer-pane-enabled="showDeveloperPanels"
         :pane-visibility="paneVisibility"
@@ -11949,22 +12199,32 @@ function renderTabLabel(tab: Tab) {
               @click="onSheetGripClick"
             />
             <div class="phone-sheet-title-row">
-              <div
-                v-if="phoneTab === 'neumes'"
-                class="phone-segmented"
-                role="tablist"
-              >
+              <label v-if="phoneTab === 'neumes'" class="phone-sign-search">
+                <PhMagnifyingGlass class="size-5 flex-none" />
+                <input
+                  v-model="phoneSignQuery"
+                  type="text"
+                  enterkeyhint="search"
+                  autocomplete="off"
+                  :placeholder="
+                    $t(($) => $.toolbar.phone.searchSigns, { ns: 'toolbar' })
+                  "
+                  :aria-label="
+                    $t(($) => $.toolbar.phone.searchSigns, { ns: 'toolbar' })
+                  "
+                  @focus="phoneSheetTall = true"
+                />
                 <button
-                  v-for="tab in ['selected', 'neumes', 'insert'] as const"
-                  :key="tab"
+                  v-if="phoneSignQuery"
                   type="button"
-                  role="tab"
-                  :aria-selected="phoneEditTab === tab"
-                  @click="phoneEditTab = tab"
+                  :aria-label="
+                    $t(($) => $.toolbar.phone.clearSearch, { ns: 'toolbar' })
+                  "
+                  @click="phoneSignQuery = ''"
                 >
-                  {{ $t(($) => $.toolbar.phone[tab], { ns: 'toolbar' }) }}
+                  <PhX class="size-4" />
                 </button>
-              </div>
+              </label>
               <h2 v-else class="phone-sheet-title">{{ phoneTabTitle }}</h2>
               <button
                 type="button"
@@ -11981,35 +12241,45 @@ function renderTabLabel(tab: Tab) {
         </template>
 
         <template #neume-selector>
-          <template v-if="phoneLayout">
-            <div
-              v-if="phoneEditTab === 'selected'"
-              id="phone-edit-toolbar"
-              class="phone-edit-toolbar"
-            >
-              <ReuseContextualToolbar v-if="hasContextualToolbar" />
-              <p v-else class="phone-empty-hint">
-                {{ $t(($) => $.toolbar.phone.selectHint, { ns: 'toolbar' }) }}
-              </p>
-            </div>
-            <PhoneInsertGrid
-              v-else-if="phoneEditTab === 'insert'"
-              :can-insert-page-break="isMainStaff"
-              :has-selection="selectedElement != null"
-              @mode-key="onFileMenuInsertModeKey"
-              @martyria="addMartyriaFromPhone()"
-              @text-box="onFileMenuInsertTextBox()"
-              @rich-text-box="onFileMenuInsertRichTextBox"
-              @drop-cap="addDropCap(false)"
-              @annotation="onFileMenuInsertAnnotation"
-              @image="onClickAddImage"
-              @line-break="toggleLineBreak(null)"
-              @page-break="togglePageBreak"
-              @delete="deleteSelectedElement"
-            />
-          </template>
+          <PhoneInsertGrid
+            v-if="phoneLayout && phoneTab === 'insert'"
+            :can-insert-page-break="isMainStaff"
+            :has-selection="selectedElement != null"
+            @mode-key="onFileMenuInsertModeKey"
+            @martyria="addMartyriaFromPhone()"
+            @text-box="onFileMenuInsertTextBox()"
+            @rich-text-box="onFileMenuInsertRichTextBox"
+            @drop-cap="addDropCap(false)"
+            @annotation="onFileMenuInsertAnnotation"
+            @image="onClickAddImage"
+            @line-break="toggleLineBreak(null)"
+            @page-break="togglePageBreak"
+            @delete="deleteSelectedElement"
+          />
+          <PhoneSignPalette
+            v-else-if="phoneLayout"
+            v-model:group="phoneSignGroup"
+            v-model:show-other-tools="phoneShowOtherTools"
+            v-model:query="phoneSignQuery"
+            :page-setup="score.pageSetup"
+            :neume-keyboard="neumeKeyboard"
+            :has-neume="inspectorContext.kind === 'neume'"
+            :has-other-tools="hasOtherTools"
+            @select-neume="addQuantitativeNeume"
+          >
+            <template #marks="{ group }">
+              <div class="phone-edit-toolbar">
+                <ReuseContextualToolbar :group="group" />
+              </div>
+            </template>
+            <template #tools>
+              <div class="phone-edit-toolbar">
+                <ReuseContextualToolbar />
+              </div>
+            </template>
+          </PhoneSignPalette>
           <NeumeSelector
-            v-if="!phoneLayout || phoneEditTab === 'neumes'"
+            v-else
             class="neume-selector"
             :page-setup="score.pageSetup"
             :neume-keyboard="neumeKeyboard"
@@ -12238,7 +12508,11 @@ function renderTabLabel(tab: Tab) {
                 <div
                   ref="pageBackgroundRef"
                   class="page-background chrome-paper-canvas"
-                  :class="{ phone: phoneLayout }"
+                  :class="{ phone: phoneLayout, singing: phoneSinging }"
+                  @mousedown.capture="blockWhileSinging"
+                  @dblclick.capture="blockWhileSinging"
+                  @contextmenu.capture="blockWhileSinging"
+                  @click.capture="onPhoneScoreClick"
                   @pointerdown.capture="onPhoneScorePointerDown"
                   @pointermove="onPhoneScorePointerMove"
                   @pointerup="cancelPhoneLongPress"
@@ -12381,11 +12655,12 @@ function renderTabLabel(tab: Tab) {
     />
     <!-- Defined once, drawn under the score on larger screens and inside the
     phone edit sheet on phones. -->
-    <DefineContextualToolbar>
+    <DefineContextualToolbar v-slot="{ group }">
       <div class="contextual-toolbar-panel flex-none w-full min-w-0">
         <template v-if="inspectorContext.kind === 'neume'">
           <ToolbarNeume
             :key="`toolbar-neume-${selectedWorkspace.id}-${inspectorContext.element.id}`"
+            :group="group"
             :element="inspectorContext.element"
             :page-setup="score.pageSetup"
             :neume-keyboard="neumeKeyboard"
@@ -12565,7 +12840,8 @@ function renderTabLabel(tab: Tab) {
     </div>
     <template v-if="phoneLayout">
       <PhoneSelectionBar
-        v-if="phoneSelecting"
+        v-if="phoneSelecting && !phoneFullScreen"
+        :editing="!phoneSinging"
         :can-copy="canCutCopySelected"
         :can-paste="canPasteSelected"
         :can-play="canPlaySelection"
@@ -12577,29 +12853,81 @@ function renderTabLabel(tab: Tab) {
         @close="closePhoneSelection"
       />
       <PhonePlaybackBar
-        v-else
+        v-else-if="phoneSinging && !phoneFullScreen"
         v-model:loop="practiceLoop"
-        :class="{
-          'phone-playback-tucked':
-            phonePane != null &&
-            phoneTab !== 'style' &&
-            audioService.state === AudioState.Stopped,
-        }"
         :audio-state="audioService.state"
         :units="practiceUnits"
         :current-unit="currentUnit"
         :mode="audioOptions.mode"
         :speed="audioOptions.speed"
         :instrument="audioOptions.instrument"
+        :tuning="effectiveAudioOptions.tuning"
+        :diatonic-intervals="audioOptions.diatonicIntervals"
         @play="playAudio()"
         @stop="stopAudio"
         @pick-unit="pickExercise"
         @update:mode="updatePlaybackMode"
         @update:instrument="updatePlaybackInstrument"
-        @update:speed="updateAudioOptionsSpeed"
+        @update:speed="changePlayback(() => updateAudioOptionsSpeed($event))"
+        @update:tuning="updatePhoneTuning"
+        @test-tone="playTestTone"
+        @full-screen="setPhoneFullScreen(true)"
         @open-settings="openPlaybackSettingsDialog"
       />
-      <PhoneBottomNav v-model="phoneTab" class="phone-nav-bottom" />
+      <PhoneEditBar
+        v-else-if="!phoneFullScreen"
+        :can-undo="canUndo"
+        :can-redo="canRedo"
+        :audio-state="audioService.state"
+        @play="playAudio()"
+        @stop="stopAudio"
+      />
+      <PhoneBottomNav
+        v-if="!phoneSinging && !phoneFullScreen"
+        v-model="phoneTab"
+        class="phone-nav-bottom"
+      />
+      <div
+        v-if="phoneFullScreen"
+        class="phone-full-screen-controls no-print"
+        data-editor-shortcuts="ignore"
+      >
+        <button
+          type="button"
+          :aria-label="
+            $t(($) => $.toolbar.phone.exitFullScreen, { ns: 'toolbar' })
+          "
+          @click="setPhoneFullScreen(false)"
+        >
+          <PhArrowsIn class="size-6" />
+        </button>
+        <button
+          type="button"
+          class="play"
+          :aria-label="
+            audioService.state === AudioState.Playing
+              ? $t(($) => $.dialog.playbackSettings.pause, { ns: 'dialog' })
+              : $t(($) => $.dialog.playbackSettings.play, { ns: 'dialog' })
+          "
+          @click="playAudio()"
+        >
+          <PhPause
+            v-if="audioService.state === AudioState.Playing"
+            weight="fill"
+            class="size-6"
+          />
+          <PhPlay v-else weight="fill" class="size-6" />
+        </button>
+      </div>
+      <PhoneMenu
+        v-model:open="phoneMenuOpen"
+        :editing="!phoneSinging"
+        :reflow="phoneReflow"
+        @update:reflow="setPhoneReflow"
+        @action="onPhoneMenuAction"
+      />
+      <PhoneShareSheet v-model:file="phoneShareFile" />
+      <PhoneHoldName />
     </template>
     <FootnotePropertiesDialog
       v-if="footnotePropertiesDialogIsOpen && editedFootnote !== undefined"
@@ -13044,12 +13372,35 @@ function renderTabLabel(tab: Tab) {
     display: none;
   }
 }
-/* Short phones: while a sheet is open and nothing plays, it gets the room of
-   the playback bar. */
-@media (min-height: 521px) and (max-height: 760px) {
-  .phone-playback-tucked {
-    display: none;
-  }
+/* In Sing the score is read, so holding a word must not select it. */
+.page-background.singing,
+.page-background.singing :deep(*) {
+  user-select: none;
+  -webkit-user-select: none;
+}
+.phone-full-screen-controls {
+  position: fixed;
+  z-index: 30;
+  right: calc(12px + env(safe-area-inset-right));
+  bottom: calc(12px + env(safe-area-inset-bottom));
+  display: flex;
+  gap: 12px;
+}
+.phone-full-screen-controls button {
+  display: inline-flex;
+  width: 52px;
+  height: 52px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--background);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 20%);
+  opacity: 0.85;
+}
+.phone-full-screen-controls .play {
+  color: var(--primary-foreground);
+  background: var(--primary);
 }
 .phone-sheet-title-row {
   display: flex;
@@ -13071,31 +13422,33 @@ function renderTabLabel(tab: Tab) {
   justify-content: center;
   border-radius: 999px;
 }
-.phone-segmented {
+.phone-sign-search {
   display: flex;
   flex: 1;
-  padding: 3px;
+  min-width: 0;
+  height: 42px;
+  align-items: center;
+  gap: 8px;
+  padding-inline: 12px 4px;
   border-radius: 10px;
+  color: var(--muted-foreground);
   background: var(--muted);
 }
-.phone-segmented button {
+.phone-sign-search input {
   flex: 1;
-  min-height: 38px;
-  border-radius: 8px;
-  font-size: 0.875rem;
-  font-weight: 500;
-  color: var(--muted-foreground);
-}
-.phone-segmented button[aria-selected='true'] {
+  min-width: 0;
+  height: 100%;
+  font-size: 1rem;
   color: var(--foreground);
-  background: var(--background);
-  box-shadow: 0 1px 2px rgb(0 0 0 / 12%);
+  background: transparent;
+  outline: none;
 }
-.phone-empty-hint {
-  padding: 24px 16px;
-  text-align: center;
-  color: var(--muted-foreground);
-  font-size: 0.875rem;
+.phone-sign-search button {
+  display: inline-flex;
+  width: 36px;
+  height: 36px;
+  align-items: center;
+  justify-content: center;
 }
 
 .neume-selector {

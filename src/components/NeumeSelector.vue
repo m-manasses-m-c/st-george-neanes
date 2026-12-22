@@ -2,7 +2,7 @@
   <div
     ref="panelElement"
     class="neume-selector-panel"
-    :class="{ touch }"
+    :class="{ touch, listed: neumes }"
     :style="neumeSelectorStyle"
   >
     <template v-for="(row, rowIndex) in neumeRows" :key="rowIndex">
@@ -54,7 +54,7 @@
                   <span
                     class="variant"
                     :style="{ fontFamily: pageSetup.neumeDefaultFontFamily }"
-                    >{{ variantText(neume, item.gorgon) }}</span
+                    >{{ neumeText(neume, item.gorgon) }}</span
                   >
                 </DropdownMenuItem>
               </template>
@@ -129,7 +129,7 @@
                 <span
                   class="variant"
                   :style="{ fontFamily: pageSetup.neumeDefaultFontFamily }"
-                  >{{ variantText(neume, item.gorgon) }}</span
+                  >{{ neumeText(neume, item.gorgon) }}</span
                 >
               </div>
             </div>
@@ -156,6 +156,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 
 import type { AppTooltipValue } from '@/components/AppTooltip.types';
 import Neume from '@/components/NeumeGlyph.vue';
+import { neumeColumns, neumeText } from '@/components/neumeGroups';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -177,101 +178,6 @@ import { isTouchDevice } from '@/utils/isTouchDevice';
 interface SecondaryGorgonMenuItem {
   gorgon: GorgonNeume | null;
 }
-
-const ascendingNeumes: QuantitativeNeume[] = [
-  QuantitativeNeume.Ison,
-  QuantitativeNeume.Oligon,
-  QuantitativeNeume.OligonPlusKentima,
-  QuantitativeNeume.OligonPlusKentimaBelow,
-  QuantitativeNeume.OligonPlusKentimaAbove,
-  QuantitativeNeume.OligonPlusHypsiliRight,
-  QuantitativeNeume.OligonPlusHypsiliLeft,
-  QuantitativeNeume.OligonPlusHypsiliPlusKentimaHorizontal,
-  QuantitativeNeume.OligonPlusHypsiliPlusKentimaVertical,
-  QuantitativeNeume.OligonPlusDoubleHypsili,
-  QuantitativeNeume.VareiaDotted,
-  QuantitativeNeume.Cross,
-  QuantitativeNeume.Breath,
-  QuantitativeNeume.OligonKentimataDoubleYpsili,
-  QuantitativeNeume.OligonKentimaDoubleYpsiliRight,
-  QuantitativeNeume.OligonKentimaDoubleYpsiliLeft,
-  QuantitativeNeume.OligonTripleYpsili,
-  QuantitativeNeume.OligonKentimataTripleYpsili,
-  QuantitativeNeume.OligonKentimaTripleYpsili,
-];
-
-const ascendingPetastiNeumes: QuantitativeNeume[] = [
-  QuantitativeNeume.PetastiWithIson,
-  QuantitativeNeume.Petasti,
-  QuantitativeNeume.PetastiPlusOligon,
-  QuantitativeNeume.PetastiPlusKentimaAbove,
-  QuantitativeNeume.PetastiPlusHypsiliRight,
-  QuantitativeNeume.PetastiPlusHypsiliLeft,
-  QuantitativeNeume.PetastiPlusHypsiliPlusKentimaHorizontal,
-  QuantitativeNeume.PetastiPlusHypsiliPlusKentimaVertical,
-  QuantitativeNeume.PetastiPlusDoubleHypsili,
-  QuantitativeNeume.PetastiKentimataDoubleYpsili,
-  QuantitativeNeume.PetastiKentimaDoubleYpsiliRight,
-  QuantitativeNeume.PetastiKentimaDoubleYpsiliLeft,
-  QuantitativeNeume.PetastiTripleYpsili,
-  QuantitativeNeume.PetastiKentimataTripleYpsili,
-  QuantitativeNeume.PetastiKentimaTripleYpsili,
-];
-
-const descendingPetastiNeumes: QuantitativeNeume[] = [
-  QuantitativeNeume.PetastiPlusApostrophos,
-  QuantitativeNeume.PetastiPlusElaphron,
-  QuantitativeNeume.PetastiPlusElaphronPlusApostrophos,
-  QuantitativeNeume.PetastiPlusRunningElaphron,
-  QuantitativeNeume.PetastiPlusHyporoe,
-  QuantitativeNeume.PetastiHamili,
-  QuantitativeNeume.PetastiHamiliApostrofos,
-  QuantitativeNeume.PetastiHamiliElafron,
-  QuantitativeNeume.PetastiHamiliElafronApostrofos,
-  QuantitativeNeume.PetastiDoubleHamili,
-  QuantitativeNeume.PetastiDoubleHamiliApostrofos,
-];
-
-const descendingNeumes: QuantitativeNeume[] = [
-  QuantitativeNeume.IsonPlusApostrophos,
-  QuantitativeNeume.Apostrophos,
-  QuantitativeNeume.RunningElaphron,
-  QuantitativeNeume.DoubleApostrophos,
-  QuantitativeNeume.Hyporoe,
-  QuantitativeNeume.Elaphron,
-  QuantitativeNeume.ElaphronPlusApostrophos,
-  QuantitativeNeume.Hamili,
-  QuantitativeNeume.HamiliPlusApostrophos,
-  QuantitativeNeume.HamiliPlusElaphron,
-  QuantitativeNeume.HamiliPlusElaphronPlusApostrophos,
-  QuantitativeNeume.DoubleHamili,
-  QuantitativeNeume.DoubleHamiliApostrofos,
-  QuantitativeNeume.DoubleHamiliElafron,
-  QuantitativeNeume.DoubleHamiliElafronApostrofos,
-  QuantitativeNeume.TripleHamili,
-];
-
-const combinationNeumes: QuantitativeNeume[] = [
-  QuantitativeNeume.Kentemata,
-  QuantitativeNeume.OligonPlusKentemata,
-  QuantitativeNeume.KentemataPlusOligon,
-  QuantitativeNeume.OligonPlusIsonPlusKentemata,
-  QuantitativeNeume.OligonKentimaMiddleKentimata,
-  QuantitativeNeume.OligonPlusKentemataPlusHypsiliRight,
-  QuantitativeNeume.OligonPlusKentemataPlusHypsiliLeft,
-  QuantitativeNeume.OligonPlusApostrophosPlusKentemata,
-  QuantitativeNeume.OligonPlusElaphronPlusKentemata,
-  QuantitativeNeume.OligonPlusRunningElaphronPlusKentemata,
-  QuantitativeNeume.OligonPlusHyporoePlusKentemata,
-  QuantitativeNeume.OligonPlusElaphronPlusApostrophosPlusKentemata,
-  QuantitativeNeume.OligonPlusHamiliPlusKentemata,
-  QuantitativeNeume.OligonPlusIson,
-  QuantitativeNeume.OligonPlusApostrophos,
-  QuantitativeNeume.OligonPlusElaphron,
-  QuantitativeNeume.OligonPlusHyporoe,
-  QuantitativeNeume.OligonPlusElaphronPlusApostrophos,
-  QuantitativeNeume.OligonPlusHamili,
-];
 
 const touch = isTouchDevice();
 const secondaryChoices = new Set<QuantitativeNeume>([
@@ -308,6 +214,11 @@ const vareiaDottedMenuItems: QuantitativeNeume[] = [
 const vareiaDottedMenuItemsDown = vareiaDottedMenuItems.slice().reverse();
 
 const props = defineProps({
+  // Shows only these neumes instead of all of them.
+  neumes: {
+    type: Array as PropType<QuantitativeNeume[]>,
+    default: undefined,
+  },
   pageSetup: {
     type: Object as PropType<PageSetup>,
     required: true,
@@ -334,15 +245,7 @@ const selectedVareiaDotted = ref<QuantitativeNeume | null>(null);
 const panelElement = ref<HTMLElement | null>(null);
 const currentColumnCount = ref(5);
 
-const sourceMatrixColumns: QuantitativeNeume[][] = [
-  ascendingNeumes,
-  ascendingPetastiNeumes,
-  descendingPetastiNeumes,
-  descendingNeumes,
-  combinationNeumes,
-];
-
-const maxColumnCount = sourceMatrixColumns.reduce(
+const maxColumnCount = neumeColumns.reduce(
   (sum, range) => sum + range.length,
   0,
 );
@@ -359,7 +262,7 @@ onMounted(() => {
 });
 
 watch(
-  () => props.pageSetup.neumeDefaultFontFamily,
+  [() => props.pageSetup.neumeDefaultFontFamily, () => props.neumes],
   () => {
     updateCurrentColumnCount();
   },
@@ -402,9 +305,14 @@ function getNeumeRows(
 }
 
 function fitSourceColumns(targetColumnCount: number) {
-  const bands: QuantitativeNeume[][][] = sourceMatrixColumns.map((column) => [
-    column,
-  ]);
+  const { neumes } = props;
+  if (neumes) {
+    // A given list reads from left to right, row by row.
+    return Array.from({ length: targetColumnCount }, (_, column) =>
+      neumes.filter((_neume, index) => index % targetColumnCount === column),
+    );
+  }
+  const bands: QuantitativeNeume[][][] = neumeColumns.map((column) => [column]);
 
   while (bands.length > targetColumnCount) {
     let mergeIndex = 0;
@@ -563,15 +471,6 @@ function getVareiaDottedMenuItems(rowIndex: number) {
   return shouldOpenMenuDown(rowIndex, vareiaDottedMenuItems.length)
     ? vareiaDottedMenuItemsDown
     : vareiaDottedMenuItems;
-}
-
-// Combining marks need the same text run as their base, including inside
-// the touch menu where adjacent children would be separate flex items.
-function variantText(base: QuantitativeNeume, mark: GorgonNeume | null) {
-  return (
-    NeumeMappingService.getMapping(base).text +
-    (mark ? NeumeMappingService.getMapping(mark).text : '')
-  );
 }
 
 function openSecondaryMenu(neume: QuantitativeNeume) {
@@ -735,5 +634,19 @@ function tooltip(neume: QuantitativeNeume): AppTooltipValue {
 .touch .neume-cell > :deep(.neume) {
   width: 100%;
   height: 100%;
+}
+/* A given list fills the width with buttons that are easy to tell apart. */
+.neume-selector-panel.listed {
+  grid-template-columns: repeat(
+    var(--neume-column-count),
+    minmax(max-content, 1fr)
+  );
+  justify-content: stretch;
+}
+.listed .neume-cell:not(:empty) {
+  /* An outline takes no room, which the column count does not allow for. */
+  outline: 1px solid var(--border);
+  outline-offset: -3px;
+  border-radius: 10px;
 }
 </style>

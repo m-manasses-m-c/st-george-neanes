@@ -1,498 +1,525 @@
 <template>
   <div class="chrome-toolbar">
-    <Toolbar class="chrome-toolbar-row" loop>
-      <AppTooltip :tooltip="tooltip(TimeNeume.Klasma_Top)">
-        <ToolbarButton
-          variant="secondary"
-          class="chrome-button"
-          :aria-disabled="klasmaDisabled"
-          @click="!klasmaDisabled && $emit('update:klasma')"
-        >
-          <NeumeIcon name="time-klasma" />
-        </ToolbarButton>
-      </AppTooltip>
-      <ButtonWithMenu
-        :options="apliMenuOptions"
-        :disabled="apleDisabled"
-        :tooltip="tooltip(TimeNeume.Hapli)"
-        @select="$emit('update:time', $event)"
-      />
-      <AppTooltip :tooltip="tooltip(TimeNeume.Koronis)">
-        <ToolbarButton
-          variant="secondary"
-          class="chrome-button"
-          :aria-disabled="koronisDisabled"
-          @click="
-            !koronisDisabled && $emit('update', { koronis: !element.koronis })
-          "
-        >
-          <NeumeIcon name="time-koronis" />
-        </ToolbarButton>
-      </AppTooltip>
-      <AppTooltip :tooltip="tooltip(VocalExpressionNeume.Cross_Top)">
-        <ToolbarButton
-          variant="secondary"
-          class="chrome-button"
-          :aria-disabled="stavrosDisabled"
-          @click="
-            !stavrosDisabled && $emit('update', { stavros: !element.stavros })
-          "
-        >
-          <NeumeIcon name="time-stavros" />
-        </ToolbarButton>
-      </AppTooltip>
-      <ToolbarSeparator />
+    <Toolbar v-if="group !== 'fthora'" class="chrome-toolbar-row" loop>
+      <template v-if="shows('time')">
+        <AppTooltip :tooltip="tooltip(TimeNeume.Klasma_Top)">
+          <ToolbarButton
+            variant="secondary"
+            class="chrome-button"
+            :aria-disabled="klasmaDisabled"
+            @click="!klasmaDisabled && $emit('update:klasma')"
+          >
+            <NeumeIcon name="time-klasma" />
+          </ToolbarButton>
+        </AppTooltip>
+        <ButtonWithMenu
+          :options="apliMenuOptions"
+          :option-name="optionName"
+          :disabled="apleDisabled"
+          :tooltip="tooltip(TimeNeume.Hapli)"
+          @select="$emit('update:time', $event)"
+        />
+        <AppTooltip :tooltip="tooltip(TimeNeume.Koronis)">
+          <ToolbarButton
+            variant="secondary"
+            class="chrome-button"
+            :aria-disabled="koronisDisabled"
+            @click="
+              !koronisDisabled && $emit('update', { koronis: !element.koronis })
+            "
+          >
+            <NeumeIcon name="time-koronis" />
+          </ToolbarButton>
+        </AppTooltip>
+        <AppTooltip :tooltip="tooltip(VocalExpressionNeume.Cross_Top)">
+          <ToolbarButton
+            variant="secondary"
+            class="chrome-button"
+            :aria-disabled="stavrosDisabled"
+            @click="
+              !stavrosDisabled && $emit('update', { stavros: !element.stavros })
+            "
+          >
+            <NeumeIcon name="time-stavros" />
+          </ToolbarButton>
+        </AppTooltip>
+        <ToolbarSeparator />
 
-      <ButtonWithMenu
-        :options="gorgonMenuOptions"
-        :tooltip="tooltip(GorgonNeume.Gorgon_Top)"
-        @select="updateGorgon($event)"
-      />
-      <ButtonWithMenu
-        :options="digorgonMenuOptions"
-        :tooltip="tooltip(GorgonNeume.Digorgon)"
-        @select="updateGorgon($event)"
-      />
-      <ButtonWithMenu
-        :options="trigorgonMenuOptions"
-        :tooltip="tooltip(GorgonNeume.Trigorgon)"
-        @select="updateGorgon($event)"
-      />
-      <ToolbarSeparator />
-      <AppTooltip :tooltip="tooltip(VocalExpressionNeume.Vareia)">
-        <ToolbarButton
-          variant="secondary"
-          class="chrome-button"
-          :aria-disabled="expressionsDisabled"
-          @click="
-            !expressionsDisabled && $emit('update', { vareia: !element.vareia })
-          "
-        >
-          <NeumeIcon name="quality-vareia" />
-        </ToolbarButton>
-      </AppTooltip>
-      <AppTooltip :tooltip="tooltip(VocalExpressionNeume.Homalon)">
-        <ToolbarButton
-          variant="secondary"
-          class="chrome-button"
-          :aria-disabled="expressionsDisabled"
-          @click="
-            !expressionsDisabled &&
-            $emit('update:expression', VocalExpressionNeume.Homalon)
-          "
-        >
-          <NeumeIcon name="quality-omalon" />
-        </ToolbarButton>
-      </AppTooltip>
-      <AppTooltip :tooltip="tooltip(VocalExpressionNeume.HomalonConnecting)">
-        <ToolbarButton
-          variant="secondary"
-          class="chrome-button"
-          :aria-disabled="expressionsDisabled"
-          @click="
-            !expressionsDisabled &&
-            $emit('update:expression', VocalExpressionNeume.HomalonConnecting)
-          "
-        >
-          <NeumeIcon name="quality-omalon-connecting" />
-        </ToolbarButton>
-      </AppTooltip>
-      <AppTooltip :tooltip="tooltip(VocalExpressionNeume.Antikenoma)">
-        <ToolbarButton
-          variant="secondary"
-          class="chrome-button"
-          :aria-disabled="expressionsDisabled"
-          @click="
-            !expressionsDisabled &&
-            $emit('update:expression', VocalExpressionNeume.Antikenoma)
-          "
-        >
-          <NeumeIcon name="quality-antikenoma" />
-        </ToolbarButton>
-      </AppTooltip>
-      <ButtonWithMenu
-        :options="psifistonMenuOptions"
-        :disabled="expressionsDisabled"
-        :tooltip="tooltip(VocalExpressionNeume.Psifiston)"
-        @select="$emit('update:expression', $event)"
-      />
-      <AppTooltip :tooltip="tooltip(VocalExpressionNeume.Heteron)">
-        <ToolbarButton
-          variant="secondary"
-          class="chrome-button"
-          :aria-disabled="expressionsDisabled"
-          @click="
-            !expressionsDisabled &&
-            $emit('update:expression', VocalExpressionNeume.Heteron)
-          "
-        >
-          <NeumeIcon name="quality-heteron" />
-        </ToolbarButton>
-      </AppTooltip>
-      <ButtonWithMenu
-        :options="heteronConnectingMenuOptions"
-        :disabled="expressionsDisabled"
-        :tooltip="tooltip(VocalExpressionNeume.HeteronConnecting)"
-        @select="$emit('update:expression', $event)"
-      />
-      <AppTooltip :tooltip="tooltip(VocalExpressionNeume.Endofonon)">
-        <ToolbarButton
-          variant="secondary"
-          class="chrome-button"
-          :aria-disabled="expressionsDisabled"
-          @click="
-            !expressionsDisabled &&
-            $emit('update:expression', VocalExpressionNeume.Endofonon)
-          "
-        >
-          <NeumeIcon name="quality-endofonon" />
-        </ToolbarButton>
-      </AppTooltip>
-      <AppTooltip :tooltip="tooltip(Tie.YfenBelow)">
-        <ToolbarButton
-          variant="secondary"
-          class="chrome-button"
-          :aria-disabled="expressionsDisabled"
-          @click="
-            !expressionsDisabled &&
-            $emit('update:tie', [Tie.YfenBelow, Tie.YfenAbove])
-          "
-        >
-          <NeumeIcon name="tie-yfen-below" />
-        </ToolbarButton>
-      </AppTooltip>
-      <ToolbarSeparator />
-      <ButtonWithMenu
-        :options="flatMenuOptions"
-        :disabled="accidentalsDisabled"
-        :tooltip="tooltip(Accidental.Flat_2_Right)"
-        @select="updateAccidental($event)"
-      />
-      <ButtonWithMenu
-        :options="sharpMenuOptions"
-        :disabled="accidentalsDisabled"
-        :tooltip="tooltip(Accidental.Sharp_2_Left)"
-        @select="updateAccidental($event)"
-      />
-      <ToolbarSeparator />
-      <AppTooltip :tooltip="tooltip(GorgonNeume.Argon)">
-        <ToolbarButton
-          variant="secondary"
-          class="chrome-button"
-          :aria-disabled="argonDisabled"
-          @click="!argonDisabled && $emit('update:gorgon', [GorgonNeume.Argon])"
-        >
-          <NeumeIcon name="time-argon" />
-        </ToolbarButton>
-      </AppTooltip>
-      <AppTooltip :tooltip="tooltip(GorgonNeume.Hemiolion)">
-        <ToolbarButton
-          variant="secondary"
-          class="chrome-button"
-          :aria-disabled="argonDisabled"
-          @click="
-            !argonDisabled && $emit('update:gorgon', [GorgonNeume.Hemiolion])
-          "
-        >
-          <NeumeIcon name="time-diargon" />
-        </ToolbarButton>
-      </AppTooltip>
-      <AppTooltip :tooltip="tooltip(GorgonNeume.Diargon)">
-        <ToolbarButton
-          variant="secondary"
-          class="chrome-button"
-          :aria-disabled="argonDisabled"
-          @click="
-            !argonDisabled && $emit('update:gorgon', [GorgonNeume.Diargon])
-          "
-        >
-          <NeumeIcon name="time-triargon" />
-        </ToolbarButton>
-      </AppTooltip>
-      <ToolbarSeparator />
-      <ButtonWithMenu
-        :options="barlineMenuOptions"
-        :tooltip="tooltip(MeasureBar.MeasureBarRight)"
-        @select="$emit('update:measureBar', $event)"
-      />
-      <ButtonWithMenu
-        :options="measureNumberMenuOptions"
-        :tooltip="tooltip(MeasureNumber.Two)"
-        @select="$emit('update:measureNumber', $event)"
-      />
-      <AppTooltip :tooltip="tooltip(NoteIndicator.Pa)">
-        <ToolbarButton
-          variant="secondary"
-          class="chrome-button"
-          @click="$emit('update', { noteIndicator: !element.noteIndicator })"
-        >
-          <NeumeIcon name="note-ni" />
-        </ToolbarButton>
-      </AppTooltip>
-      <ButtonWithMenu
-        :options="isonMenuOptions"
-        :disabled="isonDisabled"
-        :tooltip="tooltip(Ison.Unison)"
-        @select="$emit('update:ison', $event)"
-      />
+        <ButtonWithMenu
+          :options="gorgonMenuOptions"
+          :option-name="optionName"
+          :tooltip="tooltip(GorgonNeume.Gorgon_Top)"
+          @select="updateGorgon($event)"
+        />
+        <ButtonWithMenu
+          :options="digorgonMenuOptions"
+          :option-name="optionName"
+          :tooltip="tooltip(GorgonNeume.Digorgon)"
+          @select="updateGorgon($event)"
+        />
+        <ButtonWithMenu
+          :options="trigorgonMenuOptions"
+          :option-name="optionName"
+          :tooltip="tooltip(GorgonNeume.Trigorgon)"
+          @select="updateGorgon($event)"
+        />
+        <ToolbarSeparator />
+      </template>
+      <template v-if="shows('more')">
+        <AppTooltip :tooltip="tooltip(VocalExpressionNeume.Vareia)">
+          <ToolbarButton
+            variant="secondary"
+            class="chrome-button"
+            :aria-disabled="expressionsDisabled"
+            @click="
+              !expressionsDisabled &&
+              $emit('update', { vareia: !element.vareia })
+            "
+          >
+            <NeumeIcon name="quality-vareia" />
+          </ToolbarButton>
+        </AppTooltip>
+        <AppTooltip :tooltip="tooltip(VocalExpressionNeume.Homalon)">
+          <ToolbarButton
+            variant="secondary"
+            class="chrome-button"
+            :aria-disabled="expressionsDisabled"
+            @click="
+              !expressionsDisabled &&
+              $emit('update:expression', VocalExpressionNeume.Homalon)
+            "
+          >
+            <NeumeIcon name="quality-omalon" />
+          </ToolbarButton>
+        </AppTooltip>
+        <AppTooltip :tooltip="tooltip(VocalExpressionNeume.HomalonConnecting)">
+          <ToolbarButton
+            variant="secondary"
+            class="chrome-button"
+            :aria-disabled="expressionsDisabled"
+            @click="
+              !expressionsDisabled &&
+              $emit('update:expression', VocalExpressionNeume.HomalonConnecting)
+            "
+          >
+            <NeumeIcon name="quality-omalon-connecting" />
+          </ToolbarButton>
+        </AppTooltip>
+        <AppTooltip :tooltip="tooltip(VocalExpressionNeume.Antikenoma)">
+          <ToolbarButton
+            variant="secondary"
+            class="chrome-button"
+            :aria-disabled="expressionsDisabled"
+            @click="
+              !expressionsDisabled &&
+              $emit('update:expression', VocalExpressionNeume.Antikenoma)
+            "
+          >
+            <NeumeIcon name="quality-antikenoma" />
+          </ToolbarButton>
+        </AppTooltip>
+        <ButtonWithMenu
+          :options="psifistonMenuOptions"
+          :option-name="optionName"
+          :disabled="expressionsDisabled"
+          :tooltip="tooltip(VocalExpressionNeume.Psifiston)"
+          @select="$emit('update:expression', $event)"
+        />
+        <AppTooltip :tooltip="tooltip(VocalExpressionNeume.Heteron)">
+          <ToolbarButton
+            variant="secondary"
+            class="chrome-button"
+            :aria-disabled="expressionsDisabled"
+            @click="
+              !expressionsDisabled &&
+              $emit('update:expression', VocalExpressionNeume.Heteron)
+            "
+          >
+            <NeumeIcon name="quality-heteron" />
+          </ToolbarButton>
+        </AppTooltip>
+        <ButtonWithMenu
+          :options="heteronConnectingMenuOptions"
+          :option-name="optionName"
+          :disabled="expressionsDisabled"
+          :tooltip="tooltip(VocalExpressionNeume.HeteronConnecting)"
+          @select="$emit('update:expression', $event)"
+        />
+        <AppTooltip :tooltip="tooltip(VocalExpressionNeume.Endofonon)">
+          <ToolbarButton
+            variant="secondary"
+            class="chrome-button"
+            :aria-disabled="expressionsDisabled"
+            @click="
+              !expressionsDisabled &&
+              $emit('update:expression', VocalExpressionNeume.Endofonon)
+            "
+          >
+            <NeumeIcon name="quality-endofonon" />
+          </ToolbarButton>
+        </AppTooltip>
+        <AppTooltip :tooltip="tooltip(Tie.YfenBelow)">
+          <ToolbarButton
+            variant="secondary"
+            class="chrome-button"
+            :aria-disabled="expressionsDisabled"
+            @click="
+              !expressionsDisabled &&
+              $emit('update:tie', [Tie.YfenBelow, Tie.YfenAbove])
+            "
+          >
+            <NeumeIcon name="tie-yfen-below" />
+          </ToolbarButton>
+        </AppTooltip>
+        <ToolbarSeparator />
+        <ButtonWithMenu
+          :options="flatMenuOptions"
+          :option-name="optionName"
+          :disabled="accidentalsDisabled"
+          :tooltip="tooltip(Accidental.Flat_2_Right)"
+          @select="updateAccidental($event)"
+        />
+        <ButtonWithMenu
+          :options="sharpMenuOptions"
+          :option-name="optionName"
+          :disabled="accidentalsDisabled"
+          :tooltip="tooltip(Accidental.Sharp_2_Left)"
+          @select="updateAccidental($event)"
+        />
+        <ToolbarSeparator />
+      </template>
+      <template v-if="shows('time')">
+        <AppTooltip :tooltip="tooltip(GorgonNeume.Argon)">
+          <ToolbarButton
+            variant="secondary"
+            class="chrome-button"
+            :aria-disabled="argonDisabled"
+            @click="
+              !argonDisabled && $emit('update:gorgon', [GorgonNeume.Argon])
+            "
+          >
+            <NeumeIcon name="time-argon" />
+          </ToolbarButton>
+        </AppTooltip>
+        <AppTooltip :tooltip="tooltip(GorgonNeume.Hemiolion)">
+          <ToolbarButton
+            variant="secondary"
+            class="chrome-button"
+            :aria-disabled="argonDisabled"
+            @click="
+              !argonDisabled && $emit('update:gorgon', [GorgonNeume.Hemiolion])
+            "
+          >
+            <NeumeIcon name="time-diargon" />
+          </ToolbarButton>
+        </AppTooltip>
+        <AppTooltip :tooltip="tooltip(GorgonNeume.Diargon)">
+          <ToolbarButton
+            variant="secondary"
+            class="chrome-button"
+            :aria-disabled="argonDisabled"
+            @click="
+              !argonDisabled && $emit('update:gorgon', [GorgonNeume.Diargon])
+            "
+          >
+            <NeumeIcon name="time-triargon" />
+          </ToolbarButton>
+        </AppTooltip>
+      </template>
+      <template v-if="shows('more')">
+        <ToolbarSeparator />
+        <ButtonWithMenu
+          :options="barlineMenuOptions"
+          :option-name="optionName"
+          :tooltip="tooltip(MeasureBar.MeasureBarRight)"
+          @select="$emit('update:measureBar', $event)"
+        />
+        <ButtonWithMenu
+          :options="measureNumberMenuOptions"
+          :option-name="optionName"
+          :tooltip="tooltip(MeasureNumber.Two)"
+          @select="$emit('update:measureNumber', $event)"
+        />
+        <AppTooltip :tooltip="tooltip(NoteIndicator.Pa)">
+          <ToolbarButton
+            variant="secondary"
+            class="chrome-button"
+            @click="$emit('update', { noteIndicator: !element.noteIndicator })"
+          >
+            <NeumeIcon name="note-ni" />
+          </ToolbarButton>
+        </AppTooltip>
+        <ButtonWithMenu
+          :options="isonMenuOptions"
+          :option-name="optionName"
+          :disabled="isonDisabled"
+          :tooltip="tooltip(Ison.Unison)"
+          @select="$emit('update:ison', $event)"
+        />
+      </template>
     </Toolbar>
     <Toolbar class="chrome-toolbar-row" loop>
-      <AppTooltip :tooltip="tooltip(Fthora.DiatonicNiLow_Top)">
-        <ToolbarButton
-          variant="secondary"
-          class="chrome-button"
-          :aria-disabled="fthoresDisabled"
-          @click="
-            !fthoresDisabled &&
-            updateFthora([
-              Fthora.DiatonicNiLow_Top,
-              Fthora.DiatonicNiLow_Bottom,
-            ])
-          "
-        >
-          <NeumeIcon name="fthora-diatonic-ni-low" />
-        </ToolbarButton>
-      </AppTooltip>
-      <AppTooltip :tooltip="tooltip(Fthora.DiatonicPa_Top)">
-        <ToolbarButton
-          variant="secondary"
-          class="chrome-button"
-          :aria-disabled="fthoresDisabled"
-          @click="
-            !fthoresDisabled &&
-            updateFthora([Fthora.DiatonicPa_Top, Fthora.DiatonicPa_Bottom])
-          "
-        >
-          <NeumeIcon name="fthora-diatonic-pa" />
-        </ToolbarButton>
-      </AppTooltip>
-      <AppTooltip :tooltip="tooltip(Fthora.DiatonicVou_Top)">
-        <ToolbarButton
-          variant="secondary"
-          class="chrome-button"
-          :aria-disabled="fthoresDisabled"
-          @click="
-            !fthoresDisabled &&
-            updateFthora([Fthora.DiatonicVou_Top, Fthora.DiatonicVou_Bottom])
-          "
-        >
-          <NeumeIcon name="fthora-diatonic-vou" />
-        </ToolbarButton>
-      </AppTooltip>
-      <AppTooltip :tooltip="tooltip(Fthora.DiatonicGa_Top)">
-        <ToolbarButton
-          variant="secondary"
-          class="chrome-button"
-          :aria-disabled="fthoresDisabled"
-          @click="
-            !fthoresDisabled &&
-            updateFthora([Fthora.DiatonicGa_Top, Fthora.DiatonicGa_Bottom])
-          "
-        >
-          <NeumeIcon name="fthora-diatonic-ga" />
-        </ToolbarButton>
-      </AppTooltip>
-      <AppTooltip :tooltip="tooltip(Fthora.DiatonicThi_Top)">
-        <ToolbarButton
-          variant="secondary"
-          class="chrome-button"
-          :aria-disabled="fthoresDisabled"
-          @click="
-            !fthoresDisabled &&
-            updateFthora([Fthora.DiatonicThi_Top, Fthora.DiatonicThi_Bottom])
-          "
-        >
-          <NeumeIcon name="fthora-diatonic-di" />
-        </ToolbarButton>
-      </AppTooltip>
-      <AppTooltip :tooltip="tooltip(Fthora.DiatonicKe_Top)">
-        <ToolbarButton
-          variant="secondary"
-          class="chrome-button"
-          :aria-disabled="fthoresDisabled"
-          @click="
-            !fthoresDisabled &&
-            updateFthora([Fthora.DiatonicKe_Top, Fthora.DiatonicKe_Bottom])
-          "
-        >
-          <NeumeIcon name="fthora-diatonic-ke" />
-        </ToolbarButton>
-      </AppTooltip>
-      <AppTooltip :tooltip="tooltip(Fthora.DiatonicZo_Top)">
-        <ToolbarButton
-          variant="secondary"
-          class="chrome-button"
-          :aria-disabled="fthoresDisabled"
-          @click="
-            !fthoresDisabled &&
-            updateFthora([Fthora.DiatonicZo_Top, Fthora.DiatonicZo_Bottom])
-          "
-        >
-          <NeumeIcon name="fthora-diatonic-zo" />
-        </ToolbarButton>
-      </AppTooltip>
-      <AppTooltip :tooltip="tooltip(Fthora.DiatonicNiHigh_Top)">
-        <ToolbarButton
-          variant="secondary"
-          class="chrome-button"
-          :aria-disabled="fthoresDisabled"
-          @click="
-            !fthoresDisabled &&
-            updateFthora([
-              Fthora.DiatonicNiHigh_Top,
-              Fthora.DiatonicNiHigh_Bottom,
-            ])
-          "
-        >
-          <NeumeIcon name="fthora-diatonic-ni-high" />
-        </ToolbarButton>
-      </AppTooltip>
-      <ToolbarSeparator />
-      <AppTooltip :tooltip="tooltip(Fthora.SoftChromaticThi_Top)">
-        <ToolbarButton
-          variant="secondary"
-          class="chrome-button"
-          :aria-disabled="fthoresDisabled"
-          @click="
-            !fthoresDisabled &&
-            updateFthora([
-              Fthora.SoftChromaticThi_Top,
-              Fthora.SoftChromaticThi_Bottom,
-            ])
-          "
-        >
-          <NeumeIcon name="fthora-soft-chromatic-di" />
-        </ToolbarButton>
-      </AppTooltip>
-      <AppTooltip :tooltip="tooltip(Fthora.SoftChromaticPa_Top)">
-        <ToolbarButton
-          variant="secondary"
-          class="chrome-button"
-          :aria-disabled="fthoresDisabled"
-          @click="
-            !fthoresDisabled &&
-            updateFthora([
-              Fthora.SoftChromaticPa_Top,
-              Fthora.SoftChromaticPa_Bottom,
-            ])
-          "
-        >
-          <NeumeIcon name="fthora-soft-chromatic-ke" />
-        </ToolbarButton>
-      </AppTooltip>
-      <ToolbarSeparator />
-      <AppTooltip :tooltip="tooltip(Fthora.HardChromaticPa_Top)">
-        <ToolbarButton
-          variant="secondary"
-          class="chrome-button"
-          :aria-disabled="fthoresDisabled"
-          @click="
-            !fthoresDisabled &&
-            updateFthora([
-              Fthora.HardChromaticPa_Top,
-              Fthora.HardChromaticPa_Bottom,
-            ])
-          "
-        >
-          <NeumeIcon name="fthora-hard-chromatic-pa" />
-        </ToolbarButton>
-      </AppTooltip>
-      <AppTooltip :tooltip="tooltip(Fthora.HardChromaticThi_Top)">
-        <ToolbarButton
-          variant="secondary"
-          class="chrome-button"
-          :aria-disabled="fthoresDisabled"
-          @click="
-            !fthoresDisabled &&
-            updateFthora([
-              Fthora.HardChromaticThi_Top,
-              Fthora.HardChromaticThi_Bottom,
-            ])
-          "
-        >
-          <NeumeIcon name="fthora-hard-chromatic-di" />
-        </ToolbarButton>
-      </AppTooltip>
-      <ToolbarSeparator />
-      <AppTooltip :tooltip="enharmonicTitle">
-        <ToolbarButton
-          variant="secondary"
-          class="chrome-button"
-          :aria-disabled="fthoresDisabled || enharmonicDisabled"
-          @click="
-            !(fthoresDisabled || enharmonicDisabled) &&
-            updateFthora([Fthora.Enharmonic_Top, Fthora.Enharmonic_Bottom])
-          "
-        >
-          <NeumeIcon name="fthora-enharmonic" />
-        </ToolbarButton>
-      </AppTooltip>
-      <AppTooltip :tooltip="generalFlatTitle">
-        <ToolbarButton
-          variant="secondary"
-          class="chrome-button"
-          :aria-disabled="fthoresDisabled || generalFlatDisabled"
-          @click="
-            !(fthoresDisabled || generalFlatDisabled) &&
-            updateFthora([Fthora.GeneralFlat_Top, Fthora.GeneralFlat_Bottom])
-          "
-        >
-          <NeumeIcon name="fthora-general-flat" />
-        </ToolbarButton>
-      </AppTooltip>
-      <AppTooltip :tooltip="generalSharpTitle">
-        <ToolbarButton
-          variant="secondary"
-          class="chrome-button"
-          :aria-disabled="fthoresDisabled || generalSharpDisabled"
-          @click="
-            !(fthoresDisabled || generalSharpDisabled) &&
-            updateFthora([Fthora.GeneralSharp_Top, Fthora.GeneralSharp_Bottom])
-          "
-        >
-          <NeumeIcon name="fthora-general-sharp" />
-        </ToolbarButton>
-      </AppTooltip>
-      <ToolbarSeparator />
-      <AppTooltip :tooltip="zygosTitle">
-        <ToolbarButton
-          variant="secondary"
-          class="chrome-button"
-          :aria-disabled="fthoresDisabled || zygosDisabled"
-          @click="
-            !(fthoresDisabled || zygosDisabled) &&
-            updateFthora([Fthora.Zygos_Top, Fthora.Zygos_Bottom])
-          "
-        >
-          <NeumeIcon name="fthora-zygos" />
-        </ToolbarButton>
-      </AppTooltip>
-      <AppTooltip :tooltip="klitonTitle">
-        <ToolbarButton
-          variant="secondary"
-          class="chrome-button"
-          :aria-disabled="fthoresDisabled || klitonDisabled"
-          @click="
-            !(fthoresDisabled || klitonDisabled) &&
-            updateFthora([Fthora.Kliton_Top, Fthora.Kliton_Bottom])
-          "
-        >
-          <NeumeIcon name="fthora-kliton" />
-        </ToolbarButton>
-      </AppTooltip>
-      <AppTooltip :tooltip="spathiTitle">
-        <ToolbarButton
-          variant="secondary"
-          class="chrome-button"
-          :aria-disabled="fthoresDisabled || spathiDisabled"
-          @click="
-            !(fthoresDisabled || spathiDisabled) &&
-            updateFthora([Fthora.Spathi_Top, Fthora.Spathi_Bottom])
-          "
-        >
-          <NeumeIcon name="fthora-spathi" />
-        </ToolbarButton>
-      </AppTooltip>
+      <template v-if="shows('fthora')">
+        <AppTooltip :tooltip="tooltip(Fthora.DiatonicNiLow_Top)">
+          <ToolbarButton
+            variant="secondary"
+            class="chrome-button"
+            :aria-disabled="fthoresDisabled"
+            @click="
+              !fthoresDisabled &&
+              updateFthora([
+                Fthora.DiatonicNiLow_Top,
+                Fthora.DiatonicNiLow_Bottom,
+              ])
+            "
+          >
+            <NeumeIcon name="fthora-diatonic-ni-low" />
+          </ToolbarButton>
+        </AppTooltip>
+        <AppTooltip :tooltip="tooltip(Fthora.DiatonicPa_Top)">
+          <ToolbarButton
+            variant="secondary"
+            class="chrome-button"
+            :aria-disabled="fthoresDisabled"
+            @click="
+              !fthoresDisabled &&
+              updateFthora([Fthora.DiatonicPa_Top, Fthora.DiatonicPa_Bottom])
+            "
+          >
+            <NeumeIcon name="fthora-diatonic-pa" />
+          </ToolbarButton>
+        </AppTooltip>
+        <AppTooltip :tooltip="tooltip(Fthora.DiatonicVou_Top)">
+          <ToolbarButton
+            variant="secondary"
+            class="chrome-button"
+            :aria-disabled="fthoresDisabled"
+            @click="
+              !fthoresDisabled &&
+              updateFthora([Fthora.DiatonicVou_Top, Fthora.DiatonicVou_Bottom])
+            "
+          >
+            <NeumeIcon name="fthora-diatonic-vou" />
+          </ToolbarButton>
+        </AppTooltip>
+        <AppTooltip :tooltip="tooltip(Fthora.DiatonicGa_Top)">
+          <ToolbarButton
+            variant="secondary"
+            class="chrome-button"
+            :aria-disabled="fthoresDisabled"
+            @click="
+              !fthoresDisabled &&
+              updateFthora([Fthora.DiatonicGa_Top, Fthora.DiatonicGa_Bottom])
+            "
+          >
+            <NeumeIcon name="fthora-diatonic-ga" />
+          </ToolbarButton>
+        </AppTooltip>
+        <AppTooltip :tooltip="tooltip(Fthora.DiatonicThi_Top)">
+          <ToolbarButton
+            variant="secondary"
+            class="chrome-button"
+            :aria-disabled="fthoresDisabled"
+            @click="
+              !fthoresDisabled &&
+              updateFthora([Fthora.DiatonicThi_Top, Fthora.DiatonicThi_Bottom])
+            "
+          >
+            <NeumeIcon name="fthora-diatonic-di" />
+          </ToolbarButton>
+        </AppTooltip>
+        <AppTooltip :tooltip="tooltip(Fthora.DiatonicKe_Top)">
+          <ToolbarButton
+            variant="secondary"
+            class="chrome-button"
+            :aria-disabled="fthoresDisabled"
+            @click="
+              !fthoresDisabled &&
+              updateFthora([Fthora.DiatonicKe_Top, Fthora.DiatonicKe_Bottom])
+            "
+          >
+            <NeumeIcon name="fthora-diatonic-ke" />
+          </ToolbarButton>
+        </AppTooltip>
+        <AppTooltip :tooltip="tooltip(Fthora.DiatonicZo_Top)">
+          <ToolbarButton
+            variant="secondary"
+            class="chrome-button"
+            :aria-disabled="fthoresDisabled"
+            @click="
+              !fthoresDisabled &&
+              updateFthora([Fthora.DiatonicZo_Top, Fthora.DiatonicZo_Bottom])
+            "
+          >
+            <NeumeIcon name="fthora-diatonic-zo" />
+          </ToolbarButton>
+        </AppTooltip>
+        <AppTooltip :tooltip="tooltip(Fthora.DiatonicNiHigh_Top)">
+          <ToolbarButton
+            variant="secondary"
+            class="chrome-button"
+            :aria-disabled="fthoresDisabled"
+            @click="
+              !fthoresDisabled &&
+              updateFthora([
+                Fthora.DiatonicNiHigh_Top,
+                Fthora.DiatonicNiHigh_Bottom,
+              ])
+            "
+          >
+            <NeumeIcon name="fthora-diatonic-ni-high" />
+          </ToolbarButton>
+        </AppTooltip>
+        <ToolbarSeparator />
+        <AppTooltip :tooltip="tooltip(Fthora.SoftChromaticThi_Top)">
+          <ToolbarButton
+            variant="secondary"
+            class="chrome-button"
+            :aria-disabled="fthoresDisabled"
+            @click="
+              !fthoresDisabled &&
+              updateFthora([
+                Fthora.SoftChromaticThi_Top,
+                Fthora.SoftChromaticThi_Bottom,
+              ])
+            "
+          >
+            <NeumeIcon name="fthora-soft-chromatic-di" />
+          </ToolbarButton>
+        </AppTooltip>
+        <AppTooltip :tooltip="tooltip(Fthora.SoftChromaticPa_Top)">
+          <ToolbarButton
+            variant="secondary"
+            class="chrome-button"
+            :aria-disabled="fthoresDisabled"
+            @click="
+              !fthoresDisabled &&
+              updateFthora([
+                Fthora.SoftChromaticPa_Top,
+                Fthora.SoftChromaticPa_Bottom,
+              ])
+            "
+          >
+            <NeumeIcon name="fthora-soft-chromatic-ke" />
+          </ToolbarButton>
+        </AppTooltip>
+        <ToolbarSeparator />
+        <AppTooltip :tooltip="tooltip(Fthora.HardChromaticPa_Top)">
+          <ToolbarButton
+            variant="secondary"
+            class="chrome-button"
+            :aria-disabled="fthoresDisabled"
+            @click="
+              !fthoresDisabled &&
+              updateFthora([
+                Fthora.HardChromaticPa_Top,
+                Fthora.HardChromaticPa_Bottom,
+              ])
+            "
+          >
+            <NeumeIcon name="fthora-hard-chromatic-pa" />
+          </ToolbarButton>
+        </AppTooltip>
+        <AppTooltip :tooltip="tooltip(Fthora.HardChromaticThi_Top)">
+          <ToolbarButton
+            variant="secondary"
+            class="chrome-button"
+            :aria-disabled="fthoresDisabled"
+            @click="
+              !fthoresDisabled &&
+              updateFthora([
+                Fthora.HardChromaticThi_Top,
+                Fthora.HardChromaticThi_Bottom,
+              ])
+            "
+          >
+            <NeumeIcon name="fthora-hard-chromatic-di" />
+          </ToolbarButton>
+        </AppTooltip>
+        <ToolbarSeparator />
+        <AppTooltip :tooltip="enharmonicTitle">
+          <ToolbarButton
+            variant="secondary"
+            class="chrome-button"
+            :aria-disabled="fthoresDisabled || enharmonicDisabled"
+            @click="
+              !(fthoresDisabled || enharmonicDisabled) &&
+              updateFthora([Fthora.Enharmonic_Top, Fthora.Enharmonic_Bottom])
+            "
+          >
+            <NeumeIcon name="fthora-enharmonic" />
+          </ToolbarButton>
+        </AppTooltip>
+        <AppTooltip :tooltip="generalFlatTitle">
+          <ToolbarButton
+            variant="secondary"
+            class="chrome-button"
+            :aria-disabled="fthoresDisabled || generalFlatDisabled"
+            @click="
+              !(fthoresDisabled || generalFlatDisabled) &&
+              updateFthora([Fthora.GeneralFlat_Top, Fthora.GeneralFlat_Bottom])
+            "
+          >
+            <NeumeIcon name="fthora-general-flat" />
+          </ToolbarButton>
+        </AppTooltip>
+        <AppTooltip :tooltip="generalSharpTitle">
+          <ToolbarButton
+            variant="secondary"
+            class="chrome-button"
+            :aria-disabled="fthoresDisabled || generalSharpDisabled"
+            @click="
+              !(fthoresDisabled || generalSharpDisabled) &&
+              updateFthora([
+                Fthora.GeneralSharp_Top,
+                Fthora.GeneralSharp_Bottom,
+              ])
+            "
+          >
+            <NeumeIcon name="fthora-general-sharp" />
+          </ToolbarButton>
+        </AppTooltip>
+        <ToolbarSeparator />
+        <AppTooltip :tooltip="zygosTitle">
+          <ToolbarButton
+            variant="secondary"
+            class="chrome-button"
+            :aria-disabled="fthoresDisabled || zygosDisabled"
+            @click="
+              !(fthoresDisabled || zygosDisabled) &&
+              updateFthora([Fthora.Zygos_Top, Fthora.Zygos_Bottom])
+            "
+          >
+            <NeumeIcon name="fthora-zygos" />
+          </ToolbarButton>
+        </AppTooltip>
+        <AppTooltip :tooltip="klitonTitle">
+          <ToolbarButton
+            variant="secondary"
+            class="chrome-button"
+            :aria-disabled="fthoresDisabled || klitonDisabled"
+            @click="
+              !(fthoresDisabled || klitonDisabled) &&
+              updateFthora([Fthora.Kliton_Top, Fthora.Kliton_Bottom])
+            "
+          >
+            <NeumeIcon name="fthora-kliton" />
+          </ToolbarButton>
+        </AppTooltip>
+        <AppTooltip :tooltip="spathiTitle">
+          <ToolbarButton
+            variant="secondary"
+            class="chrome-button"
+            :aria-disabled="fthoresDisabled || spathiDisabled"
+            @click="
+              !(fthoresDisabled || spathiDisabled) &&
+              updateFthora([Fthora.Spathi_Top, Fthora.Spathi_Bottom])
+            "
+          >
+            <NeumeIcon name="fthora-spathi" />
+          </ToolbarButton>
+        </AppTooltip>
+      </template>
       <template v-if="secondaryNeume">
         <ToolbarSeparator />
         <span :id="neumeSelectLabelId" class="chrome-toolbar-label">{{
@@ -537,8 +564,9 @@
           </ToolbarToggleItem>
         </ToolbarToggleGroup>
       </template>
-      <ToolbarSeparator />
+      <ToolbarSeparator v-if="shows('more')" />
       <AppTooltip
+        v-if="shows('more')"
         :tooltip="$t(($) => $.toolbar.neume.positioning, { ns: 'toolbar' })"
       >
         <ToolbarButton
@@ -594,6 +622,7 @@ import {
   Ison,
   MeasureBar,
   MeasureNumber,
+  type Neume as NeumeType,
   NeumeSelection,
   NoteIndicator,
   QuantitativeNeume,
@@ -608,6 +637,7 @@ import type { NeumeKeyboard } from '@/services/NeumeKeyboard';
 
 import Neume from './NeumeGlyph.vue';
 import NeumeIcon from './NeumeIcon.vue';
+import type { PhoneMarkGroup } from './phone/phoneTab';
 
 type ToolbarNeumeTooltipNeume =
   | Fthora
@@ -880,6 +910,11 @@ const isonMenuOptions: ButtonWithMenuOption[] = [
 ];
 
 const props = defineProps({
+  // Shows only one group of signs instead of all of them.
+  group: {
+    type: String as PropType<PhoneMarkGroup>,
+    default: undefined,
+  },
   element: {
     type: Object as PropType<NoteElement>,
     required: true,
@@ -1121,6 +1156,19 @@ function translateNeumeDisplayName(neume: ToolbarNeumeTooltipNeume) {
   }
 
   return String(neume);
+}
+
+function shows(group: PhoneMarkGroup) {
+  return props.group === undefined || props.group === group;
+}
+
+// Names one choice of a button that offers several.
+function optionName(neume: NeumeType | NeumeType[]) {
+  const sign = (
+    Array.isArray(neume) ? neume[0] : neume
+  ) as ToolbarNeumeTooltipNeume;
+  const name = translateNeumeDisplayName(sign);
+  return name === String(sign) ? undefined : name;
 }
 
 function updateFthora(args: string[]) {
