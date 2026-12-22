@@ -14,9 +14,11 @@ Choose the gear control in the playback panel to open Playback Settings.
 
 ### Reference pitch
 
-Set Ni in hertz and choose **Test** to hear the reference. The default is 220 Hz. With the standard diatonic intervals, Pa is 12 moria above Ni, Vou is 22 and Di is 42. Changing the reference transposes the full score.
+Choose the tuning note, from Ni to Zo', and set its frequency in hertz. Every other note follows from it through the diatonic intervals, and Playback Settings lists the resulting frequencies. Choose **Test** to hear the tuning note. The default is Ni at 220 Hz.
 
-Scores with a saved tuning keep their pitch, including those saved by earlier versions, which stored Vou or Di. Scores saved with a former default (Vou at 440 Hz or Di at 196 Hz) follow your playback preferences.
+Choosing another tuning note does not change the pitch by itself: the new note starts at the frequency it already had. Changing the frequency transposes the full score. If you edit the diatonic intervals, the tuning note keeps its frequency and the others move.
+
+Scores with a saved tuning keep their pitch, including those saved by earlier versions, which stored Ni, Vou or Di. Scores saved with a former default (Vou at 440 Hz or Di at 196 Hz) follow your playback preferences.
 
 ### Tracks and volume
 

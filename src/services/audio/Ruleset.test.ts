@@ -144,7 +144,7 @@ describe('score-authored interpretation rules', () => {
     const play = () =>
       service.computePlaybackSequence(
         [original],
-        createPlaybackOptions({ frequencyNi: 220 }),
+        createPlaybackOptions(),
         false,
         undefined,
         selection.playbackRules(),

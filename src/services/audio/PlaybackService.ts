@@ -29,10 +29,11 @@ import {
 import { applyInterpretation, type InterpretationRule } from './Interpretation';
 import { getPracticeUnits } from './Practice';
 import {
-  defaultFrequencyNi,
-  diFromNi,
-  readFrequencyNi,
+  defaultTuning,
+  getNoteFrequency,
+  readTuning,
   type SavedTuning,
+  type Tuning,
 } from './tuning';
 
 export {
@@ -112,7 +113,7 @@ export interface PlaybackOptions {
   useLegetos: boolean;
   useDefaultAttractionZo: boolean;
 
-  frequencyNi: number;
+  tuning: Tuning;
 
   speed: number;
 
@@ -136,8 +137,10 @@ export interface PlaybackOptions {
 }
 
 export function createPlaybackOptions({
+  frequencyNi,
   frequencyVou,
   frequencyDi,
+  tuning,
   ...saved
 }: Partial<PlaybackOptions> & SavedTuning = {}): PlaybackOptions {
   return {
@@ -175,9 +178,9 @@ export function createPlaybackOptions({
     },
     ...saved,
     instrument: normalizePlaybackInstrument(saved.instrument),
-    frequencyNi:
-      readFrequencyNi({ ...saved, frequencyVou, frequencyDi }) ??
-      defaultFrequencyNi,
+    tuning:
+      readTuning({ tuning, frequencyNi, frequencyVou, frequencyDi }) ??
+      defaultTuning,
   };
 }
 
@@ -312,8 +315,9 @@ export class PlaybackService {
     options: PlaybackOptions,
     chrysanthineAccidentals: boolean,
   ) {
-    const referenceDi = diFromNi(
-      options.frequencyNi,
+    const referenceDi = getNoteFrequency(
+      options.tuning,
+      'di',
       options.diatonicIntervals,
     );
 
@@ -868,8 +872,9 @@ export class PlaybackService {
     // Reset back to DI
     workspace.physicalNote = ScaleNote.Thi;
     workspace.virtualNote = ScaleNote.Thi;
-    workspace.frequency = diFromNi(
-      workspace.options.frequencyNi,
+    workspace.frequency = getNoteFrequency(
+      workspace.options.tuning,
+      'di',
       workspace.options.diatonicIntervals,
     );
 
@@ -958,8 +963,9 @@ export class PlaybackService {
         workspace.frequency = this.moveTo(fthoraNode.physicalNote, workspace);
       } else if (physicalNote != workspace.physicalNote) {
         // Reset to reference DI and move to current physical note in old scale
-        workspace.frequency = diFromNi(
-          workspace.options.frequencyNi,
+        workspace.frequency = getNoteFrequency(
+          workspace.options.tuning,
+          'di',
           workspace.options.diatonicIntervals,
         );
 

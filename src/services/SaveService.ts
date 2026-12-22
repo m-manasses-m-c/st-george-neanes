@@ -77,7 +77,7 @@ import {
   type InterpretationSign,
   normalizeSign,
 } from './audio/Interpretation';
-import { readFrequencyNi } from './audio/tuning';
+import { readTuning } from './audio/tuning';
 
 interface IScore {
   version: string;
@@ -925,8 +925,8 @@ export class SaveService {
 
     score.staff = new Staff_v1();
     score.staff.elements = [];
-    if (s.frequencyNi != null) {
-      score.frequencyNi = s.frequencyNi;
+    if (s.tuning != null) {
+      score.tuning = s.tuning;
     }
     if (s.isRuleset) {
       score.isRuleset = true;
@@ -1693,7 +1693,7 @@ export class SaveService {
 
     score.staff = new Staff();
     score.staff.elements = [];
-    score.frequencyNi = readFrequencyNi(s);
+    score.tuning = readTuning(s);
     score.isRuleset = s.isRuleset === true;
     if (
       !score.isRuleset &&

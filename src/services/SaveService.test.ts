@@ -46,31 +46,33 @@ it.each([{ frequencyDi: 196 }, { frequencyVou: 440 }])(
       ...createLegacyScore(),
       ...saved,
     });
-    expect(score.frequencyNi).toBeUndefined();
-    expect(SaveService.SaveScoreToJson(score).frequencyNi).toBeUndefined();
+    expect(score.tuning).toBeUndefined();
+    expect(SaveService.SaveScoreToJson(score).tuning).toBeUndefined();
   },
 );
 
-it('converts a custom Vou, even alongside the former Di default', () => {
+it('keeps a custom Vou, even alongside the former Di default', () => {
   const score = SaveService.LoadScoreFromJson({
     ...createLegacyScore(),
     frequencyDi: 196,
     frequencyVou: 432,
   });
-  expect(score.frequencyNi).toBeCloseTo(432 / 2 ** (22 / 72), 8);
+  expect(score.tuning).toEqual({ note: 'vou', frequency: 432 });
 });
 
-it('converts custom legacy Di tuning and writes only Ni', () => {
+it.each([
+  [{ frequencyDi: 220 }, { note: 'di', frequency: 220 }],
+  [{ frequencyNi: 230 }, { note: 'ni', frequency: 230 }],
+])('saves the earlier tuning %o with its base note', (legacy, tuning) => {
   const score = SaveService.LoadScoreFromJson({
     ...createLegacyScore(),
-    frequencyDi: 220,
+    ...legacy,
   });
   const saved = SaveService.SaveScoreToJson(score);
-  expect(saved.frequencyNi).toBeCloseTo(220 / 2 ** (42 / 72), 8);
+  expect(saved.tuning).toEqual(tuning);
   expect(JSON.stringify(saved)).not.toContain('frequencyDi');
-  expect(SaveService.LoadScoreFromJson(saved).frequencyNi).toBe(
-    score.frequencyNi,
-  );
+  expect(JSON.stringify(saved)).not.toContain('frequencyNi');
+  expect(SaveService.LoadScoreFromJson(saved).tuning).toEqual(tuning);
 });
 
 function createLegacyScore(pageSetupOverrides: Partial<PageSetup_v1> = {}) {

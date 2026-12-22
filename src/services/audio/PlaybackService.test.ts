@@ -1031,27 +1031,69 @@ it.each(['both', 'melody', 'ison'] as const)(
 );
 
 it.each([{ frequencyDi: 196 }, { frequencyVou: 440 }])(
-  'follows the default Ni when saved preferences have a former default: %o',
+  'follows the default tuning when saved preferences have a former default: %o',
   (saved) => {
     const options = createPlaybackOptions(saved);
-    expect(options.frequencyNi).toBe(220);
+    expect(options.tuning).toEqual({ note: 'ni', frequency: 220 });
     expect(options).not.toHaveProperty('frequencyDi');
     expect(options).not.toHaveProperty('frequencyVou');
   },
 );
 
-it('converts custom Vou and Di preferences and prefers explicit Ni', () => {
-  const diatonicIntervals = [10, 10, 10];
+it('keeps custom tunings saved by earlier versions and prefers the latest', () => {
+  expect(createPlaybackOptions({ frequencyDi: 220 }).tuning).toEqual({
+    note: 'di',
+    frequency: 220,
+  });
+  expect(createPlaybackOptions({ frequencyVou: 300 }).tuning).toEqual({
+    note: 'vou',
+    frequency: 300,
+  });
+  const options = createPlaybackOptions({
+    frequencyVou: 300,
+    frequencyNi: 230,
+  });
+  expect(options.tuning).toEqual({ note: 'ni', frequency: 230 });
+  expect(options).not.toHaveProperty('frequencyNi');
   expect(
-    createPlaybackOptions({ frequencyDi: 220, diatonicIntervals }).frequencyNi,
-  ).toBeCloseTo(220 / 2 ** (42 / 72), 10);
-  expect(
-    createPlaybackOptions({ frequencyVou: 300, diatonicIntervals }).frequencyNi,
-  ).toBeCloseTo(300 / 2 ** (20 / 72), 10);
-  expect(
-    createPlaybackOptions({ frequencyVou: 300, frequencyNi: 230 }).frequencyNi,
-  ).toBe(230);
+    createPlaybackOptions({
+      tuning: { note: 'ke', frequency: 400 },
+      frequencyNi: 230,
+    }).tuning,
+  ).toEqual({ note: 'ke', frequency: 400 });
 });
+
+it.each([
+  ['ni', 0],
+  ['pa', 1],
+  ['vou', 2],
+  ['ga', 3],
+  ['di', 4],
+  ['ke', 5],
+  ['zoHigh', 6],
+] as const)(
+  'plays the base note %s at its frequency and the rest around it',
+  (note, step) => {
+    const moria = [0, 14, 22, 30, 42, 56, 64];
+    const events = new PlaybackService().computePlaybackSequence(
+      [
+        getModeKey(8, Scale.Diatonic, ScaleNote.Ni),
+        getNote(QuantitativeNeume.Ison),
+        ...Array.from({ length: 6 }, () => getNote(QuantitativeNeume.Oligon)),
+      ],
+      createPlaybackOptions({
+        tuning: { note, frequency: 300 },
+        diatonicIntervals: [14, 8, 8],
+        useDefaultAttractionZo: false,
+      }),
+      true,
+    );
+    expect(events.map((e) => e.frequency)).toBeDeepCloseTo(
+      moria.map((m) => 300 * 2 ** ((m - moria[step]) / 72)),
+      8,
+    );
+  },
+);
 
 it('anchors the default Ni at 220 Hz and keeps the diatonic steps to Di', () => {
   const events = new PlaybackService().computePlaybackSequence(
@@ -1074,7 +1116,7 @@ it('anchors the default Ni at 220 Hz and keeps the diatonic steps to Di', () => 
 
 function getDefaultWorkspaceOptions() {
   // Preserve the historic Di = 196 Hz fixtures.
-  return createPlaybackOptions({ frequencyNi: 196 / 2 ** (42 / 72) });
+  return createPlaybackOptions({ tuning: { note: 'di', frequency: 196 } });
 }
 
 function getModeKey(

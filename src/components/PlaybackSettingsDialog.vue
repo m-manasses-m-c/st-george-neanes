@@ -69,38 +69,94 @@
                   "
                 />
               </Field>
-              <Field orientation="horizontal">
-                <FieldLabel for="playback-settings-dialog-ni">
+              <Field>
+                <FieldLabel for="playback-tuning-note">
                   {{
-                    $t(($) => $.dialog.playbackSettings.frequencyNi, {
+                    $t(($) => $.dialog.playbackSettings.tuningNote, {
                       ns: 'dialog',
                     })
                   }}
                 </FieldLabel>
-                <FieldContent>
-                  <div class="flex flex-wrap items-center gap-2">
-                    <NumberField
-                      :min="20"
-                      :max="1000"
-                      :step="0.1"
-                      :format-options="{ maximumFractionDigits: 3 }"
-                      :model-value="form.frequencyNi"
-                      @update:model-value="onTuningChanged"
+                <div class="flex flex-wrap items-center gap-2">
+                  <select
+                    id="playback-tuning-note"
+                    class="rounded-md border border-input bg-background px-2 py-1 text-sm text-foreground"
+                    :value="form.tuning.note"
+                    @change="onTuningNoteChanged"
+                    @keydown.stop
+                  >
+                    <option
+                      v-for="note in TUNING_NOTES"
+                      :key="note"
+                      :value="note"
                     >
-                      <NumberFieldContent>
-                        <NumberFieldDecrement />
-                        <NumberFieldInput id="playback-settings-dialog-ni" />
-                        <NumberFieldIncrement />
-                      </NumberFieldContent>
-                    </NumberField>
-                  </div>
-                </FieldContent>
-                <Button variant="outline" type="button" @click="playTestTone">
-                  <PhSpeakerHigh />
+                      {{ $t(($) => $.model.note[note], { ns: 'model' }) }}
+                    </option>
+                  </select>
+                  <NumberField
+                    class="min-w-36 flex-1 sm:max-w-52"
+                    :min="20"
+                    :max="2000"
+                    :step="0.1"
+                    :format-options="{ maximumFractionDigits: 3 }"
+                    :model-value="form.tuning.frequency"
+                    @update:model-value="onTuningFrequencyChanged"
+                  >
+                    <NumberFieldContent>
+                      <NumberFieldDecrement />
+                      <NumberFieldInput
+                        :aria-label="
+                          $t(($) => $.dialog.playbackSettings.tuningHertz, {
+                            ns: 'dialog',
+                          })
+                        "
+                      />
+                      <NumberFieldIncrement />
+                    </NumberFieldContent>
+                  </NumberField>
+                  <span class="text-sm text-muted-foreground">
+                    {{
+                      $t(($) => $.dialog.playbackSettings.hertz, {
+                        ns: 'dialog',
+                      })
+                    }}
+                  </span>
+                  <Button
+                    class="ml-auto"
+                    variant="outline"
+                    type="button"
+                    @click="playTestTone"
+                  >
+                    <PhSpeakerHigh />
+                    {{
+                      $t(($) => $.dialog.playbackSettings.test, {
+                        ns: 'dialog',
+                      })
+                    }}
+                  </Button>
+                </div>
+                <FieldDescription>
                   {{
-                    $t(($) => $.dialog.playbackSettings.test, { ns: 'dialog' })
+                    $t(($) => $.dialog.playbackSettings.tuningDescription, {
+                      ns: 'dialog',
+                    })
                   }}
-                </Button>
+                </FieldDescription>
+                <ul
+                  class="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground tabular-nums"
+                >
+                  <li
+                    v-for="note in TUNING_NOTES"
+                    :key="note"
+                    :class="{
+                      'font-semibold text-foreground':
+                        note === form.tuning.note,
+                    }"
+                  >
+                    {{ $t(($) => $.model.note[note], { ns: 'model' }) }}
+                    {{ formatHertz(note) }}
+                  </li>
+                </ul>
               </Field>
 
               <FieldSeparator />
@@ -551,7 +607,7 @@ import {
   PhSpeakerHigh,
   PhWaveSine,
 } from '@phosphor-icons/vue';
-import type { SelectorParam } from 'i18next';
+import i18next, { type SelectorParam } from 'i18next';
 import type { Component, PropType } from 'vue';
 import { computed, ref } from 'vue';
 
@@ -591,7 +647,12 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Accidental } from '@/models/Neumes';
 import { normalizePlaybackInstrument } from '@/services/audio/Instruments';
 import type { PlaybackOptions } from '@/services/audio/PlaybackService';
-import { defaultFrequencyNi } from '@/services/audio/tuning';
+import {
+  defaultTuning,
+  getNoteFrequency,
+  TUNING_NOTES,
+  type TuningNote,
+} from '@/services/audio/tuning';
 import {
   fraction0FormatOptions,
   fraction2FormatOptions,
@@ -1042,9 +1103,32 @@ function onDefaultAttractionZoMoriaChanged(value: number | undefined) {
   emitPlaybackOptionsChanged();
 }
 
-function onTuningChanged(value: number | undefined) {
+function noteFrequency(note: TuningNote) {
+  return getNoteFrequency(
+    form.value.tuning,
+    note,
+    form.value.diatonicIntervals,
+  );
+}
+
+function formatHertz(note: TuningNote) {
+  return noteFrequency(note).toLocaleString(i18next.language, {
+    maximumFractionDigits: 1,
+  });
+}
+
+// Changing the tuning note alone keeps the pitch: it starts at the frequency it
+// already had.
+function onTuningNoteChanged(event: Event) {
+  const note = (event.target as HTMLSelectElement).value as TuningNote;
+  form.value.tuning = { note, frequency: noteFrequency(note) };
+  emitPlaybackOptionsChanged();
+}
+
+function onTuningFrequencyChanged(value: number | undefined) {
   value = normalizeNumberFieldValue(value);
-  form.value.frequencyNi = value > 0 ? value : defaultFrequencyNi;
+  form.value.tuning =
+    value > 0 ? { ...form.value.tuning, frequency: value } : defaultTuning;
   emitPlaybackOptionsChanged();
 }
 

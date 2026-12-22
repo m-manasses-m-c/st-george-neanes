@@ -3058,21 +3058,25 @@ function openParagraphStylesDialog(
 
 const effectiveAudioOptions = computed(() => ({
   ...audioOptions,
-  frequencyNi: score.value.frequencyNi ?? audioOptions.frequencyNi,
+  tuning: score.value.tuning ?? audioOptions.tuning,
 }));
 
 function updatePlaybackOptions(options: PlaybackOptions) {
-  if (score.value.frequencyNi != null) {
-    if (options.frequencyNi !== score.value.frequencyNi) {
+  const { tuning } = score.value;
+  if (tuning != null) {
+    if (
+      options.tuning.note !== tuning.note ||
+      options.tuning.frequency !== tuning.frequency
+    ) {
       commandService.value.execute(
         scoreCommandFactory.create('update-properties', {
           target: score.value,
-          newValues: { frequencyNi: options.frequencyNi },
+          newValues: { tuning: options.tuning },
         }),
       );
       save();
     }
-    options = { ...options, frequencyNi: audioOptions.frequencyNi };
+    options = { ...options, tuning: audioOptions.tuning };
   }
   Object.assign(audioOptions, options);
 }
@@ -9290,8 +9294,8 @@ function stopPlaybackClock() {
 
 async function playTestTone() {
   try {
-    const { frequencyNi, instrument } = effectiveAudioOptions.value;
-    await audioService.playTestTone(frequencyNi, instrument);
+    const { tuning, instrument } = effectiveAudioOptions.value;
+    await audioService.playTestTone(tuning.frequency, instrument);
   } catch (error) {
     console.error(error);
     showErrorToast(

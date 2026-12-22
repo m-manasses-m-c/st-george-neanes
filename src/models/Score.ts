@@ -1,4 +1,5 @@
 import type { InterpretationRule } from '@/services/audio/Interpretation';
+import type { Tuning } from '@/services/audio/tuning';
 import { isDisplayedPageNumberOdd } from '@/utils/PageNumbering';
 
 import type { ScoreElement } from './Element';
@@ -20,7 +21,7 @@ export class DocumentProperties {
 }
 
 export class Score {
-  public frequencyNi?: number;
+  public tuning?: Tuning;
   public isRuleset = false;
   // Undefined retains legacy embedded rules. Null explicitly turns them off.
   public interpretationFileId?: string | null;

@@ -1,5 +1,6 @@
 import type { ScoreElement } from '@/models/save/v1/Element';
 import { EmptyElement } from '@/models/save/v1/Element';
+import type { Tuning } from '@/services/audio/tuning';
 
 import { Footers } from './Footers';
 import type { Footnote } from './Footnote';
@@ -31,6 +32,8 @@ export class DocumentProperties {
 }
 
 export class Score {
+  public tuning?: Tuning;
+  // Written by earlier versions.
   public frequencyNi?: number;
   public frequencyVou?: number;
   public frequencyDi?: number;
