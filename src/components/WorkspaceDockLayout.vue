@@ -94,6 +94,7 @@ const props = defineProps<{
   phone?: boolean;
   phonePane?: WorkspacePaneId | null;
   phoneSheetExpanded?: boolean;
+  phoneSheetTall?: boolean;
 }>();
 const emit = defineEmits<{
   (
@@ -1919,7 +1920,7 @@ watch(
       <section
         v-if="phonePane"
         class="phone-pane-sheet no-print"
-        :class="{ expanded: phoneSheetExpanded }"
+        :class="{ expanded: phoneSheetExpanded, tall: phoneSheetTall }"
         data-editor-shortcuts="ignore"
       >
         <slot name="phone-sheet-header" />
@@ -2027,7 +2028,7 @@ watch(
   flex: 1;
 }
 .phone-pane-sheet {
-  flex: 0 0 46%;
+  flex: 0 0 50%;
   background: var(--chrome-panel);
   border-top: 1px solid var(--chrome-separator);
   border-radius: 16px 16px 0 0;
@@ -2041,6 +2042,14 @@ watch(
    of the screen and leaves a strip of the score visible. */
 .phone-pane-sheet.expanded {
   flex-basis: 86%;
+}
+@media (min-height: 521px) {
+  .phone-pane-sheet {
+    transition: flex-basis 180ms ease-out;
+  }
+  .phone-pane-sheet.tall {
+    flex-basis: 86%;
+  }
 }
 @media (max-height: 520px) {
   .phone-workspace {

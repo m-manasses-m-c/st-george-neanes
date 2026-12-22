@@ -98,6 +98,14 @@ app.use(router);
 app.use(I18NextVue, { i18next });
 app.mount('#app');
 
+// The Android app keeps the web view's own text zoom off, because it enlarges
+// text without the boxes around it. The interface is sized in rem, so a larger
+// root size scales both together.
+const fontScale = window.AndroidDocuments?.fontScale?.() ?? 1;
+if (fontScale !== 1) {
+  document.documentElement.style.fontSize = `${Math.min(Math.max(fontScale, 0.85), 1.3) * 100}%`;
+}
+
 // Browsers may clear a website's storage when space runs low. The score
 // library lives there, so ask to keep it.
 void navigator.storage?.persist?.();

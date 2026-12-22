@@ -1,7 +1,7 @@
 <template>
   <Dialog :open="open" @update:open="onOpenChanged">
     <DialogContent
-      class="h-[42rem] max-h-[calc(100dvh-2rem)] flex flex-col sm:max-w-3xl"
+      class="phone-page h-[42rem] max-h-[calc(100dvh-2rem)] flex flex-col sm:max-w-3xl"
     >
       <DialogHeader>
         <DialogTitle>
@@ -23,7 +23,7 @@
           orientation="vertical"
           class="grid h-full min-h-0 grid-rows-[auto_minmax(0,1fr)] gap-4 sm:grid-cols-[13rem_minmax(0,1fr)] sm:grid-rows-[minmax(0,1fr)]"
         >
-          <ScrollArea class="min-h-0"
+          <ScrollArea class="phone-sections min-h-0"
             ><TabsList
               class="h-auto w-full flex-col items-stretch justify-start p-1"
             >
@@ -153,7 +153,7 @@
                   >
                     <ToggleGroupItem
                       value="light"
-                      class="min-w-0 justify-center"
+                      class="min-w-0 justify-center max-sm:h-auto max-sm:min-h-11 max-sm:flex-col max-sm:gap-0.5 max-sm:px-1 max-sm:py-1.5"
                     >
                       <PhSun data-icon="inline-start" />
                       <span class="min-w-0 truncate">
@@ -166,7 +166,7 @@
                     </ToggleGroupItem>
                     <ToggleGroupItem
                       value="dark"
-                      class="min-w-0 justify-center"
+                      class="min-w-0 justify-center max-sm:h-auto max-sm:min-h-11 max-sm:flex-col max-sm:gap-0.5 max-sm:px-1 max-sm:py-1.5"
                     >
                       <PhMoon data-icon="inline-start" />
                       <span class="min-w-0 truncate">
@@ -179,7 +179,7 @@
                     </ToggleGroupItem>
                     <ToggleGroupItem
                       value="auto"
-                      class="min-w-0 justify-center"
+                      class="min-w-0 justify-center max-sm:h-auto max-sm:min-h-11 max-sm:flex-col max-sm:gap-0.5 max-sm:px-1 max-sm:py-1.5"
                     >
                       <PhDesktop data-icon="inline-start" />
                       <span class="min-w-0 truncate">

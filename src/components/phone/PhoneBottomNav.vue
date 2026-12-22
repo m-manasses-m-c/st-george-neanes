@@ -101,14 +101,20 @@ function select(id: PhoneTab) {
 @media (max-height: 520px) {
   .phone-nav {
     flex-direction: column;
-    width: 64px;
+    width: 76px;
     padding-bottom: 0;
     border-top: 0;
     border-inline-end: 1px solid var(--chrome-separator);
   }
   .phone-nav button {
     flex: 1;
-    min-height: 44px;
+    min-height: 0;
+    gap: 1px;
+    line-height: 1.15;
+  }
+  .phone-nav button :deep(svg) {
+    width: 20px;
+    height: 20px;
   }
 }
 </style>

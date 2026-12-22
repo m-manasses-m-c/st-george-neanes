@@ -1,6 +1,7 @@
 declare global {
   interface Window {
     AndroidDocuments?: {
+      fontScale?(): number;
       save(name: string, type: string, data: string): void;
       print(): void;
       // Added with self-updating (app version 2); older apps lack them.

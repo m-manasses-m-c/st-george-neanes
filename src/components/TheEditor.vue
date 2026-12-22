@@ -8791,6 +8791,36 @@ const phoneTab = ref<PhoneTab>('score');
 const phoneEditTab = ref<PhoneEditTab>('neumes');
 // True while an interpretation rule is open on the phone, so its sheet grows.
 const phoneStyleEditing = ref(false);
+// Dragging the handle at the top of a sheet up makes it tall, dragging it
+// down shrinks and then closes it. Tapping the handle switches the height.
+const phoneSheetTall = ref(false);
+let sheetGripStart = 0;
+let sheetGripDragged = false;
+function onSheetGripDown(event: PointerEvent) {
+  sheetGripStart = event.clientY;
+  sheetGripDragged = false;
+  (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+}
+function onSheetGripUp(event: PointerEvent) {
+  const distance = event.clientY - sheetGripStart;
+  if (Math.abs(distance) < 16) {
+    return;
+  }
+  sheetGripDragged = true;
+  if (distance < 0) {
+    phoneSheetTall.value = true;
+  } else if (phoneSheetTall.value) {
+    phoneSheetTall.value = false;
+  } else {
+    phoneTab.value = 'score';
+  }
+}
+function onSheetGripClick() {
+  if (!sheetGripDragged) {
+    phoneSheetTall.value = !phoneSheetTall.value;
+  }
+  sheetGripDragged = false;
+}
 const phonePaneByTab: Record<PhoneTab, WorkspacePaneId | null> = {
   score: null,
   neumes: 'neume-selector',
@@ -8982,12 +9012,19 @@ function revealSelectionAboveSheet() {
     }
     const view = container.getBoundingClientRect();
     const box = element.getBoundingClientRect();
-    if (box.top < view.top + 24 || box.bottom > view.bottom - 48) {
+    if (box.top < view.top + 24 || box.bottom > view.bottom - 8) {
       container.scrollTop += box.top - view.top - container.clientHeight / 3;
     }
   });
 }
-watch(phonePane, () => void nextTick(revealSelectionAboveSheet));
+watch(phonePane, (pane) => {
+  if (pane == null) {
+    phoneSheetTall.value = false;
+  }
+  void nextTick(revealSelectionAboveSheet);
+});
+// Waits for the sheet to finish changing height.
+watch(phoneSheetTall, () => setTimeout(revealSelectionAboveSheet, 220));
 watch(phoneTab, (tab, previous) => {
   if (tab === 'neumes' && previous !== 'neumes') {
     phoneEditTab.value = hasContextualToolbar.value ? 'selected' : 'neumes';
@@ -11868,7 +11905,7 @@ function renderTabLabel(tab: Tab) {
       >
         {{ t(($) => $.toolbar.interpretation.nextRule, { ns: 'toolbar' }) }}
       </Button>
-      <span class="min-w-0 truncate text-muted-foreground">{{
+      <span class="min-w-0 text-muted-foreground">{{
         t(($) => $.toolbar.interpretation.summary, {
           ns: 'toolbar',
           number: compiledRuleset?.rules.length ?? 0,
@@ -11888,6 +11925,7 @@ function renderTabLabel(tab: Tab) {
         :phone="phoneLayout"
         :phone-pane="phonePane"
         :phone-sheet-expanded="phoneTab === 'style' && phoneStyleEditing"
+        :phone-sheet-tall="phoneSheetTall"
         :developer-pane-enabled="showDeveloperPanels"
         :pane-visibility="paneVisibility"
         :pane-layout="editorEnvironment.paneLayout"
@@ -11897,7 +11935,15 @@ function renderTabLabel(tab: Tab) {
       >
         <template #phone-sheet-header>
           <div class="phone-sheet-header">
-            <div class="phone-sheet-grip" />
+            <button
+              type="button"
+              class="phone-sheet-grip"
+              :aria-label="$t(($) => $.toolbar.phone.resize, { ns: 'toolbar' })"
+              :aria-expanded="phoneSheetTall"
+              @pointerdown="onSheetGripDown"
+              @pointerup="onSheetGripUp"
+              @click="onSheetGripClick"
+            />
             <div class="phone-sheet-title-row">
               <div
                 v-if="phoneTab === 'neumes'"
@@ -12529,6 +12575,12 @@ function renderTabLabel(tab: Tab) {
       <PhonePlaybackBar
         v-else
         v-model:loop="practiceLoop"
+        :class="{
+          'phone-playback-tucked':
+            phonePane != null &&
+            phoneTab !== 'style' &&
+            audioService.state === AudioState.Stopped,
+        }"
         :audio-state="audioService.state"
         :units="practiceUnits"
         :current-unit="currentUnit"
@@ -12966,11 +13018,34 @@ function renderTabLabel(tab: Tab) {
   padding: 4px 8px 6px;
 }
 .phone-sheet-grip {
-  width: 36px;
+  display: flex;
+  width: 96px;
+  height: 24px;
+  margin: -4px auto 0;
+  align-items: center;
+  justify-content: center;
+  touch-action: none;
+}
+.phone-sheet-grip::before {
+  width: 40px;
   height: 4px;
-  margin: 2px auto 6px;
   border-radius: 2px;
-  background: var(--border);
+  background: var(--muted-foreground);
+  opacity: 0.5;
+  content: '';
+}
+/* Sideways the sheet sits beside the score, so there is no height to drag. */
+@media (max-height: 520px) {
+  .phone-sheet-grip {
+    display: none;
+  }
+}
+/* Short phones: while a sheet is open and nothing plays, it gets the room of
+   the playback bar. */
+@media (min-height: 521px) and (max-height: 760px) {
+  .phone-playback-tucked {
+    display: none;
+  }
 }
 .phone-sheet-title-row {
   display: flex;

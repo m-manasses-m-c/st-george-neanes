@@ -149,6 +149,9 @@ function trigger(event: (typeof items.value)[number]['event']) {
   border: 1px solid var(--border);
   border-radius: 12px;
   font-size: 0.75rem;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+  hyphens: auto;
   text-align: center;
   background: var(--background);
 }

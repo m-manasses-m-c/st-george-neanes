@@ -348,7 +348,8 @@ function openAllSettings() {
   background: var(--primary);
 }
 .unit-list {
-  max-height: 60vh;
+  flex: 0 1 auto;
+  min-height: 0;
   overflow-y: auto;
   padding: 0 8px 12px;
 }
@@ -374,8 +375,13 @@ function openAllSettings() {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  min-height: 0;
   padding: 0 16px 16px;
+  overflow-y: auto;
   font-size: 0.875rem;
+}
+.options > * {
+  flex: none;
 }
 .option-label {
   display: flex;
@@ -391,6 +397,9 @@ function openAllSettings() {
 }
 .segmented button {
   flex: 1;
+  min-width: 0;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
   min-height: 44px;
   padding: 0 6px;
 }
@@ -457,7 +466,8 @@ function openAllSettings() {
 
 <style>
 .phone-sheet-content {
-  max-height: 85vh;
+  max-width: none !important;
+  max-height: 85dvh !important;
   padding-bottom: env(safe-area-inset-bottom);
   border-radius: 16px 16px 0 0;
 }

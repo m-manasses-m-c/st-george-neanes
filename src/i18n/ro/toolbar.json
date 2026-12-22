@@ -263,6 +263,7 @@
     "lineBreak": "Sfârșit de rând",
     "pageBreak": "Sfârșit de pagină",
     "delete": "Ștergere",
+    "resize": "Modifică înălțimea panoului",
     "close": "Închidere",
     "reflow": "Adaptează rândurile la ecran"
   },

@@ -9,6 +9,7 @@ import android.os.Bundle;
 import android.print.PrintManager;
 import android.util.Base64;
 import android.view.WindowInsets;
+import android.view.WindowInsetsController;
 import android.webkit.*;
 
 import org.json.JSONObject;
@@ -51,6 +52,10 @@ public final class MainActivity extends Activity {
         setContentView(frame);
         if (Build.VERSION.SDK_INT >= 30) {
             getWindow().setDecorFitsSystemWindows(false);
+            // Dark clock and icons, since the bars are drawn on white.
+            int light = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+            getWindow().getInsetsController().setSystemBarsAppearance(light, light);
             frame.setOnApplyWindowInsetsListener((view, insets) -> {
                 android.graphics.Insets safe = insets.getInsets(WindowInsets.Type.systemBars()
                     | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
@@ -65,6 +70,9 @@ public final class MainActivity extends Activity {
         settings.setAllowContentAccess(false);
         settings.setAllowFileAccessFromFileURLs(false);
         settings.setMediaPlaybackRequiresUserGesture(false);
+        // Larger system text would otherwise grow inside boxes that do not,
+        // the score included. The editor reads fontScale() and scales itself.
+        settings.setTextZoom(100);
         editor.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
@@ -319,6 +327,11 @@ public final class MainActivity extends Activity {
         @JavascriptInterface
         public void ready() {
             if (pendingMarker != null) pendingMarker.delete();
+        }
+
+        @JavascriptInterface
+        public float fontScale() {
+            return getResources().getConfiguration().fontScale;
         }
 
         // Switches to a downloaded version now instead of at next launch.

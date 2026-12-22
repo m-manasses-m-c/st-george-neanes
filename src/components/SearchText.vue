@@ -5,6 +5,10 @@
   >
     <input
       ref="input"
+      class="search-text"
+      type="search"
+      enterkeyhint="search"
+      :aria-label="$t(($) => $.menu.edit.find, { ns: 'menu' })"
       :value="query"
       @keydown.enter="
         $emit('search', { query: ($event.target as HTMLInputElement).value })

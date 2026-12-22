@@ -263,6 +263,7 @@
     "lineBreak": "Ganti baris",
     "pageBreak": "Ganti halaman",
     "delete": "Hapus",
+    "resize": "Ubah tinggi panel",
     "close": "Tutup",
     "reflow": "Sesuaikan baris dengan layar"
   },

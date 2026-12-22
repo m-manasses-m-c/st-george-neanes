@@ -1,7 +1,7 @@
 <template>
   <Dialog v-model:open="open">
     <DialogContent
-      class="playback-settings h-[38rem] max-h-[calc(100dvh-2rem)] grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden sm:max-w-3xl"
+      class="phone-page h-[38rem] max-h-[calc(100dvh-2rem)] grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden sm:max-w-3xl"
     >
       <DialogHeader>
         <DialogTitle>
@@ -19,9 +19,7 @@
         orientation="vertical"
         class="grid min-h-0 grid-rows-[auto_minmax(0,1fr)] gap-4 overflow-hidden sm:grid-cols-[13rem_minmax(0,1fr)] sm:grid-rows-[minmax(0,1fr)]"
       >
-        <ScrollArea
-          class="col-start-1 row-start-1 min-h-0 max-h-[24dvh] sm:max-h-none"
-        >
+        <ScrollArea class="phone-sections col-start-1 row-start-1 min-h-0">
           <TabsList
             class="h-auto w-full flex-col items-stretch justify-start p-1"
           >
@@ -414,7 +412,7 @@
                   >
                     <FieldLabel
                       :for="getAlterationMultiplierInputId(row)"
-                      class="w-72 shrink-0 flex-none!"
+                      class="w-72 max-w-full shrink-0 flex-none!"
                     >
                       {{ $t(row.label, { ns: 'dialog' }) }}
                     </FieldLabel>
@@ -481,7 +479,7 @@
                   >
                     <FieldLabel
                       :for="getAlterationMoriaInputId(row)"
-                      class="w-72 shrink-0 flex-none!"
+                      class="w-72 max-w-full shrink-0 flex-none!"
                     >
                       {{ $t(row.label, { ns: 'dialog' }) }}
                     </FieldLabel>
@@ -1092,14 +1090,3 @@ function playTestTone() {
   emit('play-test-tone');
 }
 </script>
-<style scoped>
-@media (max-width: 640px) {
-  .playback-settings :deep([data-slot='field']) {
-    flex-wrap: wrap;
-    gap: 0.5rem;
-  }
-  .playback-settings :deep([data-slot='field-content']) {
-    min-width: min(100%, 12rem);
-  }
-}
-</style>

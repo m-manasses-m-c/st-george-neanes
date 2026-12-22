@@ -1,10 +1,10 @@
 <template>
-  <div class="flex size-full min-h-0 flex-col overflow-hidden p-3">
-    <FieldSet class="min-h-0 flex-1 overflow-hidden">
+  <div class="flex size-full min-h-0 flex-col overflow-y-auto p-3">
+    <FieldSet class="flex-1">
       <FieldLegend class="sr-only">{{
         contextLabel || $t(($) => $.menu.view.lyrics, { ns: 'menu' })
       }}</FieldLegend>
-      <FieldGroup class="min-h-0 flex-1 overflow-hidden">
+      <FieldGroup class="flex-1">
         <Field orientation="horizontal">
           <Switch
             id="lyrics-pane-locked"
@@ -29,7 +29,7 @@
           }}
         </Button>
 
-        <Field class="min-h-0 flex-1 overflow-hidden">
+        <Field class="min-h-40 flex-1">
           <FieldLabel for="lyrics-pane-text">{{
             contextLabel || $t(($) => $.menu.view.lyrics, { ns: 'menu' })
           }}</FieldLabel>

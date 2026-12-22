@@ -1,7 +1,7 @@
 <template>
-  <div class="flex size-full min-h-0 flex-col overflow-hidden p-3">
+  <div class="flex size-full min-h-0 flex-col overflow-y-auto p-3">
     <template v-if="context.kind === 'none'">
-      <Empty class="min-h-40 border bg-muted/20">
+      <Empty class="min-h-32 border bg-muted/20 p-3">
         <EmptyHeader>
           <EmptyTitle>{{
             $t(($) => $.toolbar.properties.noProperties, { ns: 'toolbar' })

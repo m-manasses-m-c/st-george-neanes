@@ -180,7 +180,7 @@ const itemClass = 'min-h-11 gap-3 text-sm';
           class="phone-title"
           :aria-label="$t(($) => $.toolbar.phone.documents, { ns: 'toolbar' })"
         >
-          <span class="truncate">{{ title }}</span>
+          <span class="phone-title-text">{{ title }}</span>
           <PhCaretDown class="size-4 flex-none" />
         </button>
       </DropdownMenuTrigger>
@@ -344,6 +344,15 @@ const itemClass = 'min-h-11 gap-3 text-sm';
   font-weight: 500;
   border-radius: 8px;
 }
+.phone-title-text {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-height: 1.2;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
 .phone-icon-button {
   display: inline-flex;
   flex: none;
@@ -359,6 +368,16 @@ const itemClass = 'min-h-11 gap-3 text-sm';
 .phone-title:active,
 .phone-icon-button:active {
   background: var(--chrome-hover, rgb(0 0 0 / 8%));
+}
+/* Narrow phones: tighter buttons leave room for the title. */
+@media (max-width: 400px) {
+  .phone-title {
+    padding: 0 6px;
+    font-size: 0.875rem;
+  }
+  .phone-icon-button {
+    width: 40px;
+  }
 }
 @media (max-height: 520px) {
   .phone-top-bar {

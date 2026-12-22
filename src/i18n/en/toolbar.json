@@ -263,6 +263,7 @@
     "lineBreak": "Line break",
     "pageBreak": "Page break",
     "delete": "Delete",
+    "resize": "Make the panel taller or shorter",
     "close": "Close",
     "reflow": "Fit lines to screen"
   },

@@ -1,7 +1,7 @@
 <template>
   <Dialog v-model:open="open">
     <DialogContent
-      class="h-[42rem] max-h-[calc(100dvh-2rem)] grid-rows-[auto_minmax(0,1fr)_auto_auto] overflow-hidden sm:max-w-3xl"
+      class="phone-page h-[42rem] max-h-[calc(100dvh-2rem)] grid-rows-[auto_minmax(0,1fr)_auto_auto] overflow-hidden sm:max-w-3xl"
     >
       <DialogHeader>
         <DialogTitle>
@@ -22,7 +22,7 @@
           orientation="vertical"
           class="grid min-h-0 grid-rows-[auto_minmax(0,1fr)] gap-4 overflow-hidden sm:grid-cols-[13rem_minmax(0,1fr)] sm:grid-rows-[minmax(0,1fr)]"
         >
-          <ScrollArea class="col-start-1 row-start-1 min-h-0">
+          <ScrollArea class="phone-sections col-start-1 row-start-1 min-h-0">
             <TabsList
               class="h-auto w-full flex-col items-stretch justify-start p-1"
             >
@@ -1643,7 +1643,9 @@
         </Tabs>
       </form>
 
-      <div class="flex flex-col items-center border-y bg-white py-2 [--zoom:1]">
+      <div
+        class="phone-page-preview flex flex-col items-center border-y bg-white py-2 [--zoom:1]"
+      >
         <FieldTitle>
           {{ $t(($) => $.dialog.pageSetup.preview, { ns: 'dialog' }) }}
         </FieldTitle>

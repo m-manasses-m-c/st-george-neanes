@@ -47,7 +47,14 @@
         >
           <PhMagnifyingGlass />
         </button>
-        <button type="button" class="editor-button" @click="hide">
+        <button
+          type="button"
+          class="editor-button"
+          :aria-label="
+            t(($) => $.toolbar.library.backToEditor, { ns: 'toolbar' })
+          "
+          @click="hide"
+        >
           <span>{{
             t(($) => $.toolbar.library.backToEditor, { ns: 'toolbar' })
           }}</span>
@@ -1129,10 +1136,9 @@ function dismissIosHint() {
   font-family: Georgia, 'Times New Roman', serif;
   font-size: 1.25rem;
   font-weight: 600;
+  line-height: 1.1;
   letter-spacing: 0.01em;
   color: #fff7dc;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .search {
@@ -1228,6 +1234,27 @@ function dismissIosHint() {
   border-radius: 999px;
   color: #fff7dc;
   font-weight: 600;
+}
+
+@media (max-width: 480px) {
+  .library-bar {
+    gap: 0.5rem;
+    padding-inline: calc(0.75rem + env(safe-area-inset-left))
+      calc(0.75rem + env(safe-area-inset-right));
+  }
+
+  .editor-button {
+    flex: 0 1 auto;
+    min-width: 0;
+    padding: 0 0.75rem;
+    font-size: 0.875rem;
+  }
+}
+
+@media (max-width: 340px) {
+  .editor-button span {
+    display: none;
+  }
 }
 
 .editor-button:hover,

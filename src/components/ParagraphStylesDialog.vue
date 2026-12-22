@@ -1,7 +1,7 @@
 <template>
   <Dialog v-model:open="open">
     <DialogContent
-      class="h-[42rem] max-h-[calc(100dvh-2rem)] grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden sm:max-w-3xl"
+      class="phone-page h-[42rem] max-h-[calc(100dvh-2rem)] grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden sm:max-w-3xl"
     >
       <DialogHeader>
         <DialogTitle>
@@ -19,12 +19,12 @@
       <Tabs
         v-model="selectedStyleId"
         orientation="vertical"
-        class="grid min-h-0 grid-rows-[minmax(0,1fr)_auto] gap-4 overflow-hidden sm:grid-cols-[13rem_minmax(0,1fr)] sm:grid-rows-[minmax(0,1fr)]"
+        class="grid min-h-0 grid-rows-[auto_minmax(0,1fr)] gap-4 overflow-hidden sm:grid-cols-[13rem_minmax(0,1fr)] sm:grid-rows-[minmax(0,1fr)]"
       >
         <div
-          class="grid min-h-0 grid-rows-[minmax(0,1fr)_auto] gap-4 overflow-hidden"
+          class="grid min-h-0 grid-cols-1 grid-rows-[minmax(0,1fr)_auto] gap-x-4 gap-y-1 overflow-hidden sm:gap-4"
         >
-          <ScrollArea class="min-h-0">
+          <ScrollArea class="phone-sections min-h-0">
             <TabsList
               class="h-auto w-full flex-col items-stretch justify-start p-1"
             >

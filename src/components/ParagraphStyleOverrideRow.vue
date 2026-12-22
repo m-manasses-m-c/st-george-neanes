@@ -6,8 +6,13 @@
     single-line rows align exactly and multi-line clusters hang from their
     first line instead of floating around a centered label.
   -->
-  <Field orientation="horizontal" class="items-start">
-    <div class="flex min-h-9 min-w-0 flex-1 items-center gap-3">
+  <Field
+    orientation="horizontal"
+    class="items-start max-sm:flex-wrap max-sm:gap-1"
+  >
+    <div
+      class="flex min-h-9 min-w-0 flex-1 items-center gap-3 max-sm:basis-full"
+    >
       <Switch
         v-if="showToggle"
         :model-value="active"
@@ -17,7 +22,9 @@
         {{ label }}
       </FieldLabel>
     </div>
-    <div class="flex min-h-9 w-64 shrink-0 flex-col items-start justify-center">
+    <div
+      class="flex min-h-9 w-64 shrink-0 flex-col items-start justify-center max-sm:w-full max-sm:shrink"
+    >
       <slot />
     </div>
   </Field>
