@@ -354,7 +354,7 @@
     "project": "Project",
     "projectDescription": "St. George Neane's is open-source software for creating, editing, and exporting Byzantine chant scores.",
     "basedOn": "Based on Neanes by {{author}} and the Neanes contributors, licensed under GPL-3.0.",
-    "soundCredits": "Instrument sounds: FluidR3 GM by Frank Wen, licensed under CC BY 3.0, adapted.",
+    "soundCredits": "Choir: epic-choir by thepok, made from VocalSet (Wilkins, Seetharaman, Wahl, Pardo 2018), licensed under CC BY 4.0, adapted (doi.org/10.5281/zenodo.1442513). Other instruments: FluidR3 GM by Frank Wen, licensed under CC BY 3.0, adapted.",
     "originalProject": "Original Neanes",
     "sourceCode": "Source Code",
     "guide": "Guide",

@@ -1,3 +1,6 @@
+import { readdirSync } from 'node:fs';
+import { resolve } from 'node:path';
+
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -43,12 +46,14 @@ describe('Instruments', () => {
     }
   });
 
-  it('has a measured tuning for all twenty recordings of each instrument', () => {
+  it('has a file and a measured tuning for each recorded note', () => {
     expect(['default', ...Object.keys(SAMPLED_INSTRUMENTS)]).toEqual([
       ...PLAYBACK_INSTRUMENTS,
     ]);
-    for (const [id, { cents }] of Object.entries(SAMPLED_INSTRUMENTS)) {
-      expect(cents, id).toHaveLength(20);
+    for (const [id, { cents, notes }] of Object.entries(SAMPLED_INSTRUMENTS)) {
+      expect(cents, id).toHaveLength(notes.length);
+      const files = readdirSync(resolve('src/assets/samples', id));
+      expect(files.sort(), id).toEqual(notes.map((note) => `${note}.mp3`));
     }
   });
 });

@@ -354,7 +354,7 @@
     "project": "Proiect",
     "projectDescription": "St. George Neane's este software open source pentru crearea, editarea și exportul partiturilor de cânt bizantin.",
     "basedOn": "Bazat pe Neanes de {{author}} și contribuitorii Neanes, sub licența GPL-3.0.",
-    "soundCredits": "Sunetele instrumentelor: FluidR3 GM de Frank Wen, sub licența CC BY 3.0, adaptate.",
+    "soundCredits": "Cor: epic-choir de thepok, realizat din VocalSet (Wilkins, Seetharaman, Wahl, Pardo 2018), sub licența CC BY 4.0, adaptat (doi.org/10.5281/zenodo.1442513). Alte instrumente: FluidR3 GM de Frank Wen, sub licența CC BY 3.0, adaptate.",
     "originalProject": "Neanes original",
     "sourceCode": "Cod sursă",
     "guide": "Ghid",

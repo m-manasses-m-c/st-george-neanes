@@ -354,7 +354,7 @@
     "project": "Проект",
     "projectDescription": "St. George Neane's — программа с открытым исходным кодом для создания, редактирования и экспорта партитур византийского пения.",
     "basedOn": "Основано на Neanes от {{author}} и участников проекта Neanes, распространяется по лицензии GPL-3.0.",
-    "soundCredits": "Звуки инструментов: FluidR3 GM, автор Frank Wen, лицензия CC BY 3.0, адаптированы.",
+    "soundCredits": "Хор: epic-choir, автор thepok, на основе VocalSet (Wilkins, Seetharaman, Wahl, Pardo 2018), лицензия CC BY 4.0, адаптировано (doi.org/10.5281/zenodo.1442513). Другие инструменты: FluidR3 GM, автор Frank Wen, лицензия CC BY 3.0, адаптированы.",
     "originalProject": "Оригинальный Neanes",
     "sourceCode": "Исходный код",
     "guide": "Руководство",

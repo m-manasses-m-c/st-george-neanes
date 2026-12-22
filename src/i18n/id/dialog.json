@@ -354,7 +354,7 @@
     "project": "Proyek",
     "projectDescription": "St. George Neane's adalah perangkat lunak sumber terbuka untuk membuat, mengedit, dan mengekspor partitur nyanyian Bizantium.",
     "basedOn": "Berdasarkan Neanes oleh {{author}} dan para kontributor Neanes, dilisensikan di bawah GPL-3.0.",
-    "soundCredits": "Suara instrumen: FluidR3 GM oleh Frank Wen, dilisensikan di bawah CC BY 3.0, disesuaikan.",
+    "soundCredits": "Paduan suara: epic-choir oleh thepok, dibuat dari VocalSet (Wilkins, Seetharaman, Wahl, Pardo 2018), dilisensikan di bawah CC BY 4.0, disesuaikan (doi.org/10.5281/zenodo.1442513). Instrumen lain: FluidR3 GM oleh Frank Wen, dilisensikan di bawah CC BY 3.0, disesuaikan.",
     "originalProject": "Neanes asli",
     "sourceCode": "Kode Sumber",
     "guide": "Panduan",

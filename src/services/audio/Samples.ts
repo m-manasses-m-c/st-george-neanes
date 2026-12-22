@@ -1,8 +1,6 @@
 import {
-  FIRST_SAMPLE_NOTE,
   normalizePlaybackInstrument,
   type PlaybackInstrument,
-  SAMPLE_NOTE_STEP,
   SAMPLED_INSTRUMENTS,
   type SampledInstrument,
 } from './Instruments';
@@ -152,12 +150,12 @@ const sampleUrls = import.meta.glob<string>('../../assets/samples/*/*.mp3', {
 });
 
 async function fetchSamples(instrument: SampledInstrument): Promise<SampleSet> {
-  const { cents, attack, release, sustained } = SAMPLED_INSTRUMENTS[instrument];
+  const { cents, notes, attack, release, sustained } =
+    SAMPLED_INSTRUMENTS[instrument];
   // Decodes without the live audio context, which needs a user gesture.
   const decoder = new OfflineAudioContext(2, 1, SAMPLE_RATE);
   const samples = await Promise.all(
-    cents.map(async (offset, i) => {
-      const note = FIRST_SAMPLE_NOTE + i * SAMPLE_NOTE_STEP;
+    notes.map(async (note, i) => {
       const response = await fetch(
         sampleUrls[`../../assets/samples/${instrument}/${note}.mp3`],
       );
@@ -168,7 +166,7 @@ async function fetchSamples(instrument: SampledInstrument): Promise<SampleSet> {
       const channels = Array.from({ length: audio.numberOfChannels }, (_, c) =>
         audio.getChannelData(c),
       );
-      const frequency = 440 * 2 ** ((note - 69 + offset / 100) / 12);
+      const frequency = 440 * 2 ** ((note - 69 + cents[i] / 100) / 12);
       return prepareSample(channels, frequency, sustained);
     }),
   );

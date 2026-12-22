@@ -354,7 +354,7 @@
     "project": "Έργο",
     "projectDescription": "Το St. George Neane's είναι λογισμικό ανοικτού κώδικα για τη δημιουργία, επεξεργασία και εξαγωγή βυζαντινών μουσικών κειμένων.",
     "basedOn": "Βασίζεται στο Neanes του {{author}} και των συνεισφερόντων του Neanes, με άδεια GPL-3.0.",
-    "soundCredits": "Ήχοι οργάνων: FluidR3 GM του Frank Wen, με άδεια CC BY 3.0, προσαρμοσμένοι.",
+    "soundCredits": "Χορωδία: epic-choir του thepok, από το VocalSet (Wilkins, Seetharaman, Wahl, Pardo 2018), με άδεια CC BY 4.0, προσαρμοσμένη (doi.org/10.5281/zenodo.1442513). Άλλα όργανα: FluidR3 GM του Frank Wen, με άδεια CC BY 3.0, προσαρμοσμένα.",
     "originalProject": "Αρχικό Neanes",
     "sourceCode": "Πηγαίος Κώδικας",
     "guide": "Οδηγός",
