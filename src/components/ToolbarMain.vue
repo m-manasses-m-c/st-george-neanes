@@ -1072,14 +1072,18 @@ function onZoomInputEscape(event: KeyboardEvent) {
 
 const martyriaTooltip = computed((): AppTooltipValue => ({
   label: t(($) => $.toolbar.main.martyria, { ns: 'toolbar' }),
-  shortcut: props.neumeKeyboard.getMartyriaKeyTooltipKeys(),
+  shortcut: isElectron()
+    ? props.neumeKeyboard.getMartyriaKeyTooltipKeys()
+    : undefined,
 }));
 
 const tempoTooltip = computed((): AppTooltipValue => ({
   label: t(($) => $.toolbar.common.tempoSign, { ns: 'toolbar' }),
-  shortcut: props.neumeKeyboard.generateTooltipKeys(
-    props.neumeKeyboard.findMappingForNeume(TempoSign.VerySlow)!,
-  ),
+  shortcut: isElectron()
+    ? props.neumeKeyboard.generateTooltipKeys(
+        props.neumeKeyboard.findMappingForNeume(TempoSign.VerySlow)!,
+      )
+    : undefined,
 }));
 
 function updateZoom(value: string) {

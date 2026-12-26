@@ -378,6 +378,7 @@ import { LayoutService } from '@/services/LayoutService';
 import type { NeumeKeyboard } from '@/services/NeumeKeyboard';
 import { NeumeMappingService } from '@/services/NeumeMappingService';
 import { TextMeasurementService } from '@/services/TextMeasurementService';
+import { isElectron } from '@/utils/isElectron';
 
 import type { ButtonWithMenuOption } from './ButtonWithMenu.types';
 import ButtonWithMenu from './ButtonWithMenu.vue';
@@ -738,7 +739,9 @@ const generalSharpTitle = computed(() =>
 
 const alignRightTooltip = computed((): AppTooltipValue => ({
   label: t(($) => $.toolbar.common.alignRight, { ns: 'toolbar' }),
-  shortcut: props.neumeKeyboard.getMartyriaRightAlignTooltipKeys(),
+  shortcut: isElectron()
+    ? props.neumeKeyboard.getMartyriaRightAlignTooltipKeys()
+    : undefined,
 }));
 
 function translateNeumeDisplayName(neume: Fthora | MeasureBar.MeasureBarRight) {
@@ -751,6 +754,9 @@ function translateNeumeDisplayName(neume: Fthora | MeasureBar.MeasureBarRight) {
 
 function tooltip(neume: Fthora | MeasureBar.MeasureBarRight): AppTooltipValue {
   const label = translateNeumeDisplayName(neume);
+  if (!isElectron()) {
+    return label;
+  }
   const mapping = props.neumeKeyboard.findMappingForNeume(neume);
   if (mapping) {
     return {

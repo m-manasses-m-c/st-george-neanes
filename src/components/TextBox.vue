@@ -383,8 +383,16 @@ function blur() {
   getTextElement()?.blur();
 }
 
-function focus() {
-  getTextElement()?.focus(true);
+function focus(atEnd = false) {
+  if (!props.editMode) {
+    return;
+  }
+  const field = getTextElement();
+  field?.focus(!atEnd);
+  if (atEnd && field) {
+    const node = field.htmlElement;
+    window.getSelection()?.collapse(node, node.childNodes.length);
+  }
 }
 
 function setupResizeObserver() {

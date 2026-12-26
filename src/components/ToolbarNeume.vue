@@ -634,6 +634,7 @@ import {
 import type { PageSetup } from '@/models/PageSetup';
 import { ScaleNote } from '@/models/Scales';
 import type { NeumeKeyboard } from '@/services/NeumeKeyboard';
+import { isElectron } from '@/utils/isElectron';
 
 import Neume from './NeumeGlyph.vue';
 import NeumeIcon from './NeumeIcon.vue';
@@ -1226,6 +1227,9 @@ function updateAccidental(args: string) {
 
 function tooltip(neume: ToolbarNeumeTooltipNeume): AppTooltipValue {
   const label = translateNeumeDisplayName(neume);
+  if (!isElectron()) {
+    return label;
+  }
   const mapping = props.neumeKeyboard.findMappingForNeume(neume);
   if (mapping) {
     return {

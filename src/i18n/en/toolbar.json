@@ -204,7 +204,7 @@
     "missing": "Ruleset unavailable. Playback uses the written notes.",
     "editFile": "Edit ruleset",
     "nextRule": "Next rule",
-    "hint": "Choose written neumes, tap =, then choose the neumes to sing. Tap Next rule to start a new line.",
+    "hint": "Type or tap = between neumes. Select = and press Delete to remove it. Enter starts the next rule.",
     "summary": "Active rules: {{number}}",
     "invalid": "Skipped lines: {{lines}}. Each line needs neumes on both sides of a single =.",
     "description": "Make written neume combinations sound like others during playback. The score itself does not change.",

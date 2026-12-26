@@ -173,6 +173,7 @@ import {
   NeumeMappingService,
   type SbmuflGlyphName,
 } from '@/services/NeumeMappingService';
+import { isElectron } from '@/utils/isElectron';
 import { isTouchDevice } from '@/utils/isTouchDevice';
 
 interface SecondaryGorgonMenuItem {
@@ -518,6 +519,9 @@ function onVareiaDottedMouseUp() {
 function tooltip(neume: QuantitativeNeume): AppTooltipValue {
   const displayName = getQuantitativeNeumeLabelSelector(neume);
   const label = t(displayName, { ns: 'model' });
+  if (!isElectron()) {
+    return label;
+  }
   const mapping = props.neumeKeyboard.findMappingForNeume(neume);
   if (mapping) {
     return {

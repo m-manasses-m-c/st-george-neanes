@@ -31,6 +31,39 @@ export function isRuleSeparator(element: ScoreElement) {
   );
 }
 
+// A separator belongs to the current explicit line, including when it
+// carries the break itself. Wrapping the page does not start a new rule.
+export function ruleActionAt(elements: readonly ScoreElement[], index: number) {
+  const current = elements[index];
+  if (!current) {
+    return null;
+  }
+  if (isRuleSeparator(current)) {
+    return 'remove';
+  }
+  if (!(current instanceof NoteElement)) {
+    return null;
+  }
+  for (
+    let i = index - 1;
+    i >= 0 && !elements[i].lineBreak && !elements[i].pageBreak;
+    i--
+  ) {
+    if (isRuleSeparator(elements[i])) {
+      return 'next';
+    }
+  }
+  for (let i = index; i < elements.length; i++) {
+    if (isRuleSeparator(elements[i])) {
+      return null;
+    }
+    if (elements[i].lineBreak || elements[i].pageBreak) {
+      break;
+    }
+  }
+  return 'equals';
+}
+
 // Copy enabled legacy rules into ordinary notation. Keep the original
 // embedded data intact so disabled rules and names are recoverable.
 export function activeRuleElements(rules: readonly InterpretationRule[]) {
@@ -109,9 +142,14 @@ export function compileRuleset(elements: readonly ScoreElement[]) {
     }
     if (element instanceof NoteElement) {
       (sung ?? written).push(fileSign(element));
-    } else if (isRuleSeparator(element) && sung === null) {
-      sung = [];
-    } else {
+    } else if (isRuleSeparator(element)) {
+      if (sung !== null) {
+        invalid = true;
+      } else {
+        sung = [];
+      }
+    } else if (!(element instanceof TextBoxElement && element.inline)) {
+      // Inline labels and comments do not participate in playback.
       invalid = true;
     }
     if (element.lineBreak || element.pageBreak) {

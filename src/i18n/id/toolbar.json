@@ -204,7 +204,7 @@
     "missing": "Aturan tidak tersedia. Nada dimainkan sesuai tulisan.",
     "editFile": "Edit aturan",
     "nextRule": "Aturan berikutnya",
-    "hint": "Pilih neuma tertulis, ketuk = lalu pilih neuma yang dinyanyikan. Ketuk Aturan berikutnya untuk memulai baris baru.",
+    "hint": "Ketik atau ketuk = di antara neuma. Pilih = lalu tekan Delete untuk menghapusnya. Tekan Enter untuk memulai aturan berikutnya.",
     "summary": "Aturan aktif: {{number}}",
     "invalid": "Baris dilewati: {{lines}}. Tiap baris harus memiliki satu tanda = dengan neuma di kedua sisinya.",
     "description": "Buat kombinasi neuma tertulis terdengar seperti yang lain saat diputar. Partitur itu sendiri tidak berubah.",

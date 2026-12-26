@@ -9,6 +9,8 @@ import {
   PhMagnifyingGlass,
   PhPause,
   PhPlay,
+  PhTextT,
+  PhTrash,
   PhX,
   PhXCircle,
 } from '@phosphor-icons/vue';
@@ -276,7 +278,7 @@ import { createPlaybackOptions } from '@/services/audio/PlaybackService';
 import { getPracticeUnits, type PracticeUnit } from '@/services/audio/Practice';
 import {
   activeRuleElements,
-  isRuleSeparator,
+  ruleActionAt,
   ruleSeparator,
 } from '@/services/audio/Ruleset';
 import { loadSamples } from '@/services/audio/Samples';
@@ -345,6 +347,7 @@ import type { MeasuredTextBox } from '@/services/rendering/textBoxMeasurement';
 import { assertVisualExportFits } from '@/services/rendering/visualExportValidation';
 import { needsFootnoteSettlement } from '@/services/rendering/workspaceLayoutSettlement';
 import { SaveService } from '@/services/SaveService';
+import { inlineText, sheetKeyAction } from '@/services/SheetKeyboard';
 import { TextMeasurementService } from '@/services/TextMeasurementService';
 import {
   collectClipboardParagraphStyleIdsFromElements,
@@ -3412,6 +3415,14 @@ function addQuantitativeNeume(
     element.secondaryGorgonNeume = secondaryGorgonNeume;
   }
 
+  if (ruleAction.value === 'remove') {
+    // A separator is an insertion point, even in single-note edit mode.
+    addScoreElement(element, selectedElementIndex.value + 1);
+    selectedElement.value = element;
+    save();
+    return;
+  }
+
   // If the selected element is an alternate line element,
   // add the new element to the alternate line's elements
   // and return immediately. Alternate lines do not support
@@ -4402,8 +4413,77 @@ function onPageBackgroundWheel(event: WheelEvent) {
   applyZoomWheelStep(event, pageBackgroundElement, direction);
 }
 
+function insertSheetText(text = '') {
+  const current = selectedElement.value;
+  if (!current || selectedElementIndex.value < 0) {
+    return;
+  }
+  const index = selectedElementIndex.value + (isLastElement(current) ? 0 : 1);
+  const element = inlineText(text);
+  addScoreElement(element, index);
+  selectedElement.value = element;
+  save();
+  nextTick(() => {
+    if (toRaw(selectedElement.value) === element) {
+      getElementComponentForElement<InstanceType<typeof TextBox>>(
+        element,
+      )?.focus(true);
+    }
+  });
+}
+
+function handleSheetKey(event: KeyboardEvent) {
+  if (
+    !isMainStaff.value ||
+    selectedElementIndex.value < 0 ||
+    selectedWorkspace.value.selectedAnnotationElement ||
+    selectedWorkspace.value.selectedAlternateLineElement ||
+    event.metaKey ||
+    ((event.ctrlKey || event.altKey) && !event.getModifierState('AltGraph')) ||
+    (event.target instanceof Element &&
+      event.target.closest('select, [role="menu"], [role="listbox"]'))
+  ) {
+    return false;
+  }
+
+  // A held key must not continue deleting adjacent notes after the separator.
+  if (
+    score.value.isRuleset &&
+    event.repeat &&
+    (event.key === 'Delete' ||
+      event.key === 'Backspace' ||
+      event.key === '=' ||
+      event.key === 'Enter')
+  ) {
+    event.preventDefault();
+    return true;
+  }
+  const action = sheetKeyAction(event.key, ruleAction.value);
+  if (!action) {
+    return false;
+  }
+  event.preventDefault();
+  switch (action) {
+    case 'ignore':
+      break;
+    case 'remove':
+      deleteSelectedElement();
+      break;
+    case 'equals':
+      insertRuleSeparator();
+      break;
+    case 'next':
+      endRule();
+      break;
+    case 'text':
+      insertSheetText(event.key === 'Dead' ? '' : event.key);
+      break;
+  }
+  return true;
+}
+
 function onKeydown(event: KeyboardEvent) {
-  if (event.defaultPrevented) {
+  if (event.defaultPrevented || event.isComposing || printMode.value) {
     return;
   }
 
@@ -4464,7 +4544,11 @@ function onKeydown(event: KeyboardEvent) {
 
   // Handle undo / redo
   // See https://github.com/electron/electron/issues/3682.
-  if ((event.ctrlKey || event.metaKey) && !isTextInputFocused()) {
+  if (
+    (event.ctrlKey || event.metaKey) &&
+    !event.getModifierState('AltGraph') &&
+    !isTextInputFocused()
+  ) {
     if (event.code === 'KeyZ') {
       if (platformService.isMac && event.shiftKey) {
         throttled.onFileMenuRedo();
@@ -4533,11 +4617,22 @@ function onKeydown(event: KeyboardEvent) {
     return onKeydownLyrics(event);
   }
 
+  if (
+    !isTextInputFocused() &&
+    (isBrowser.value || score.value.isRuleset) &&
+    handleSheetKey(event)
+  ) {
+    return;
+  }
+
   if (selectedElement.value?.elementType === ElementType.DropCap) {
     return onKeydownDropCap(event);
   }
 
-  if (selectedElement.value?.elementType === ElementType.TextBox) {
+  if (
+    selectedElement.value?.elementType === ElementType.TextBox &&
+    ruleAction.value !== 'remove'
+  ) {
     return onKeydownTextBox(event);
   }
 
@@ -4618,6 +4713,8 @@ function onKeydownNeume(event: KeyboardEvent) {
   }
 
   if (
+    !isBrowser.value &&
+    !score.value.isRuleset &&
     selectedElement.value != null &&
     !event.ctrlKey &&
     !event.metaKey &&
@@ -7764,45 +7861,19 @@ function createLinkedRuleset(copyActive: boolean) {
   );
 }
 
-const ruleAction = computed(() => {
-  if (
-    !score.value.isRuleset ||
-    !isMainStaff.value ||
-    selectedElementIndex.value < 0 ||
-    !(selectedElement.value instanceof NoteElement)
-  ) {
-    return null;
-  }
-  const elements = activeElements.value;
-  const index = selectedElementIndex.value;
-  for (
-    let i = index - 1;
-    i >= 0 && !elements[i].lineBreak && !elements[i].pageBreak;
-    i--
-  ) {
-    if (isRuleSeparator(elements[i])) {
-      return 'next';
-    }
-  }
-  for (
-    let i = index;
-    i < elements.length && !elements[i].lineBreak && !elements[i].pageBreak;
-    i++
-  ) {
-    if (isRuleSeparator(elements[i])) {
-      return null;
-    }
-  }
-  return 'equals';
-});
+const ruleAction = computed(() =>
+  score.value.isRuleset && isMainStaff.value
+    ? ruleActionAt(activeElements.value, selectedElementIndex.value)
+    : null,
+);
 
 function insertRuleSeparator() {
-  if (!isMainStaff.value || !(selectedElement.value instanceof NoteElement)) {
+  if (ruleAction.value !== 'equals') {
     return;
   }
-  const index = selectedElementIndex.value + 1;
-  addScoreElement(ruleSeparator(), index);
-  selectedElement.value = activeElements.value[index + 1];
+  const separator = ruleSeparator();
+  addScoreElement(separator, selectedElementIndex.value + 1);
+  selectedElement.value = separator;
   save();
 }
 
@@ -8096,15 +8167,18 @@ function deleteSelectedElement() {
 
   if (selectedElement.value != null && !isLastElement(selectedElement.value)) {
     const index = selectedElementIndex.value;
+    const removingSeparator = ruleAction.value === 'remove';
 
     removeScoreElement(selectedElement.value);
 
     selectedElement.value =
       activeElements.value[
-        selectedWorkspace.value.activeFootnoteId !== null &&
-        activeElements.value.length > 1
-          ? Math.min(index, activeElements.value.length - 2)
-          : index
+        removingSeparator && index > 0
+          ? index - 1
+          : selectedWorkspace.value.activeFootnoteId !== null &&
+              activeElements.value.length > 1
+            ? Math.min(index, activeElements.value.length - 2)
+            : index
       ];
 
     save();
@@ -12143,6 +12217,27 @@ function renderTabLabel(tab: Tab) {
       class="no-print flex shrink-0 items-center gap-2 border-b bg-background px-2 py-1 text-sm"
     >
       <Button
+        variant="outline"
+        class="h-10 min-w-10 px-2"
+        :aria-label="t(($) => $.menu.insert.inlineTextBox, { ns: 'menu' })"
+        :disabled="!isMainStaff || selectedElementIndex < 0"
+        @click="insertSheetText()"
+        ><PhTextT
+      /></Button>
+      <Button
+        v-if="ruleAction === 'remove'"
+        variant="outline"
+        class="h-10 min-w-11 px-2"
+        :aria-label="
+          t(($) => $.toolbar.main.deleteSelectedElement, { ns: 'toolbar' }) +
+          ' ='
+        "
+        @mousedown.prevent
+        @click="deleteSelectedElement"
+        ><PhTrash /> =</Button
+      >
+      <Button
+        v-else
         variant="outline"
         class="h-10 min-w-11 text-lg"
         :disabled="ruleAction !== 'equals'"

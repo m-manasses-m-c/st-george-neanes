@@ -204,7 +204,7 @@
     "missing": "Setul de reguli nu este disponibil. Se redau notele scrise.",
     "editFile": "Editează regulile",
     "nextRule": "Regula următoare",
-    "hint": "Alegeți neumele scrise, apăsați = și alegeți neumele care se cântă. Apăsați „Regula următoare” pentru un rând nou.",
+    "hint": "Tastează sau apasă = între neume. Selectează = și apasă Delete pentru a-l șterge. Enter începe regula următoare.",
     "summary": "Reguli active: {{number}}",
     "invalid": "Rânduri omise: {{lines}}. Fiecare rând trebuie să aibă un singur = și neume de ambele părți.",
     "description": "Faceți ca anumite combinații de neume scrise să sune ca altele la redare. Partitura nu se schimbă.",

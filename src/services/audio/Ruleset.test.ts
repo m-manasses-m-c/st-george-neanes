@@ -15,10 +15,16 @@ import {
 } from '@/models/Neumes';
 import { Score } from '@/models/Score';
 import { SaveService } from '@/services/SaveService';
+import { inlineText, sheetKeyAction } from '@/services/SheetKeyboard';
 
 import { applyInterpretation } from './Interpretation';
 import { createPlaybackOptions, PlaybackService } from './PlaybackService';
-import { activeRuleElements, compileRuleset, ruleSeparator } from './Ruleset';
+import {
+  activeRuleElements,
+  compileRuleset,
+  ruleActionAt,
+  ruleSeparator,
+} from './Ruleset';
 
 function note(neume = Q.Ison) {
   const element = new NoteElement();
@@ -71,6 +77,46 @@ describe('score-authored interpretation rules', () => {
     expect(saved(score).interpretationFileId).toBe('shared');
     expect(saved(score).interpretationRules).toEqual([]);
     expect(saved(score).isRuleset).toBe(false);
+  });
+  it('types text with the keyboard layout and preserves inline labels on reload', () => {
+    for (const key of ['j', 'K', '1', ' ', '=', '\u0393', '<', '&', '+']) {
+      expect(sheetKeyAction(key, null)).toBe('text');
+    }
+    expect(sheetKeyAction('ArrowLeft', null)).toBeNull();
+    expect(sheetKeyAction('Delete', null)).toBeNull();
+    expect(inlineText('<&>').content).toBe('&lt;&amp;&gt;');
+    const file = saved(
+      documentWith(
+        inlineText('Example 1'),
+        note(),
+        ruleSeparator(),
+        note(Q.Oligon),
+        inlineText('remark'),
+      ),
+    );
+    const elements = file.staff.elements;
+    expect((elements[0] as TextBoxElement).content).toBe('Example 1');
+    const result = compileRuleset(elements);
+    expect(result.invalidLines).toEqual([]);
+    expect(result.rules).toHaveLength(1);
+    expect(result.rules[0].written).toHaveLength(1);
+    expect(result.rules[0].soundsLike).toHaveLength(1);
+  });
+  it('uses the same separator for typed equals and the button, including after reload', () => {
+    const elements = saved(
+      documentWith(note(), ruleSeparator(), end(note(Q.Oligon)), note()),
+    ).staff.elements;
+    expect(ruleActionAt(elements, 0)).toBeNull();
+    const separator = ruleActionAt(elements, 1);
+    expect(separator).toBe('remove');
+    expect(sheetKeyAction('Backspace', separator)).toBe('remove');
+    expect(sheetKeyAction('Delete', separator)).toBe('remove');
+    expect(sheetKeyAction('=', separator)).toBe('ignore');
+    expect(sheetKeyAction('Enter', ruleActionAt(elements, 2))).toBe('next');
+    expect(sheetKeyAction('=', ruleActionAt(elements, 3))).toBe('equals');
+    elements.splice(1, 1);
+    expect(sheetKeyAction('=', ruleActionAt(elements, 0))).toBe('equals');
+    expect((elements[1] as NoteElement).quantitativeNeume).toBe(Q.Oligon);
   });
   it('ignores soft wraps and isolates incomplete or ambiguous lines', () => {
     const right = note();
