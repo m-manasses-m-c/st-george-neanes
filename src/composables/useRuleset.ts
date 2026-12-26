@@ -1,6 +1,7 @@
 import { computed, shallowRef, watch } from 'vue';
 
 import type { Score } from '@/models/Score';
+import { BASE_RULESET_ID, loadBaseRuleset } from '@/services/audio/BaseRuleset';
 import { compileRuleset } from '@/services/audio/Ruleset';
 import { readDocument } from '@/services/library/LibraryStore';
 import { SaveService } from '@/services/SaveService';
@@ -17,6 +18,9 @@ export function useRuleset(
       return score;
     }
     const id = score.interpretationFileId;
+    if (id === BASE_RULESET_ID) {
+      return loadBaseRuleset();
+    }
     return id ? (findOpen(id) ?? id) : null;
   });
   const stored = shallowRef<Score | null>(null);

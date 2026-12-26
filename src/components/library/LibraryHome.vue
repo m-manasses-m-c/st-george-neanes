@@ -496,7 +496,7 @@ import { useEditorServices } from '@/composables/useEditorServices';
 import { LibraryEvents, useLibraryHome } from '@/composables/useLibraryHome';
 import { usePhoneLayout } from '@/composables/usePhoneLayout';
 import { EventBus } from '@/eventBus';
-import { Score } from '@/models/Score';
+import { createNewLibraryScore } from '@/services/audio/BaseRuleset';
 import { canShareFile, shareFile } from '@/services/ipc/shareFile';
 import {
   createDocument,
@@ -935,7 +935,7 @@ async function scoreDataFromFile(file: File) {
         t(($) => $.toast.editor.pdfImportNoNotation, { ns: 'toast' }),
       );
     }
-    const score = new Score();
+    const score = createNewLibraryScore();
     if (result.pageSetup?.melkiteRtl != null) {
       score.pageSetup.melkiteRtl = result.pageSetup.melkiteRtl;
     }

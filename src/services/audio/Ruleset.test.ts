@@ -17,6 +17,11 @@ import { Score } from '@/models/Score';
 import { SaveService } from '@/services/SaveService';
 import { inlineText, sheetKeyAction } from '@/services/SheetKeyboard';
 
+import {
+  BASE_RULESET_ID,
+  createNewLibraryScore,
+  loadBaseRuleset,
+} from './BaseRuleset';
 import { applyInterpretation } from './Interpretation';
 import { createPlaybackOptions, PlaybackService } from './PlaybackService';
 import {
@@ -51,6 +56,49 @@ describe('score-authored interpretation rules', () => {
   beforeAll(() => {
     (globalThis as { APP_VERSION?: string }).APP_VERSION = 'test';
   });
+  const patterns = (rules: ReturnType<typeof compileRuleset>['rules']) =>
+    rules.map(({ written, soundsLike }) => ({ written, soundsLike }));
+
+  it('loads the built-in interpretation offline for new scores and preserves Off', () => {
+    const score = reactive(saved(createNewLibraryScore())) as Score;
+    expect(score.interpretationFileId).toBe(BASE_RULESET_ID);
+    const personal = documentWith(note(), ruleSeparator(), note(Q.Oligon));
+    const state = useRuleset(
+      () => score,
+      (id) => (id === 'personal' ? personal : undefined),
+    );
+    expect(state.loading()).toBeUndefined();
+    expect(state.missing.value).toBe(false);
+    expect(state.compiled.value?.invalidLines).toEqual([]);
+    const base = state.playbackRules();
+    expect(base).toHaveLength(14);
+    score.interpretationFileId = null;
+    expect(state.playbackRules()).toEqual([]);
+    expect(saved(score).interpretationFileId).toBeNull();
+    score.interpretationFileId = 'personal';
+    expect(patterns(state.playbackRules())).toEqual(
+      patterns(compileRuleset(personal.staff.elements).rules),
+    );
+    score.interpretationFileId = BASE_RULESET_ID;
+    expect(patterns(state.playbackRules())).toEqual(patterns(base));
+    expect(saved(new Score()).interpretationFileId).toBeUndefined();
+    expect(loadBaseRuleset().interpretationFileId).toBeUndefined();
+  });
+
+  it('keeps the bundled file intact when editing a copy', () => {
+    const copy = loadBaseRuleset();
+    expect(copy.isRuleset).toBe(true);
+    expect(copy.documentProperties.title).toBe("St. George's Parish Base");
+    const original = patterns(compileRuleset(copy.staff.elements).rules);
+    expect(patterns(compileRuleset(saved(copy).staff.elements).rules)).toEqual(
+      original,
+    );
+    copy.staff.elements.splice(0);
+    expect(
+      patterns(compileRuleset(loadBaseRuleset().staff.elements).rules),
+    ).toEqual(original);
+  });
+
   it('round trips separate files, preserving order, explicit breaks and secondary marks', () => {
     const combined = note(Q.OligonPlusIsonPlusKentemata);
     combined.secondaryGorgonNeume = GorgonNeume.GorgonSecondary;

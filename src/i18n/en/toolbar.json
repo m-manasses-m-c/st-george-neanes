@@ -189,6 +189,7 @@
     "failed": "MP4 export failed."
   },
   "interpretation": {
+    "defaultFile": "{{name}} (default)",
     "exported": "Rules exported",
     "exportFailed": "The rules could not be exported.",
     "imported": "Rules imported",

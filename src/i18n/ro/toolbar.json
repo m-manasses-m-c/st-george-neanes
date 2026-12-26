@@ -189,6 +189,7 @@
     "failed": "Exportul MP4 a eșuat."
   },
   "interpretation": {
+    "defaultFile": "{{name}} (implicit)",
     "exported": "Regulile au fost exportate",
     "exportFailed": "Regulile nu au putut fi exportate.",
     "imported": "Regulile au fost importate",

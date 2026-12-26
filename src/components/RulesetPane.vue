@@ -41,6 +41,11 @@ import { Input } from '@/components/ui/input';
 import { libraryAvailable, LibraryEvents } from '@/composables/useLibraryHome';
 import { EventBus } from '@/eventBus';
 import type { Score } from '@/models/Score';
+import {
+  BASE_RULESET_ID,
+  BASE_RULESET_NAME,
+  loadBaseRuleset,
+} from '@/services/audio/BaseRuleset';
 import type { InterpretationRule } from '@/services/audio/Interpretation';
 import {
   exportRulesetBlob,
@@ -85,7 +90,18 @@ const emit = defineEmits<{
 }>();
 
 const { t } = useTranslation();
-const files = ref<RulesetListItem[]>([]);
+const personalFiles = ref<RulesetListItem[]>([]);
+const files = computed<RulesetListItem[]>(() => [
+  {
+    id: BASE_RULESET_ID,
+    name: BASE_RULESET_NAME,
+    label: t(($) => $.toolbar.interpretation.defaultFile, {
+      ns: 'toolbar',
+      name: BASE_RULESET_NAME,
+    }),
+  },
+  ...personalFiles.value,
+]);
 const failed = ref(false);
 const filePicker = useTemplateRef<HTMLInputElement>('filePicker');
 
@@ -115,7 +131,7 @@ async function refresh() {
   }
   try {
     const contents = await listLibrary();
-    files.value = listRulesets(contents)
+    personalFiles.value = listRulesets(contents)
       .map((doc) => ({
         id: doc.id,
         name: doc.name,
@@ -216,7 +232,10 @@ async function exportSelected() {
       return;
     }
 
-    const openScore = props.readOpenRuleset?.(file.id);
+    const openScore =
+      file.id === BASE_RULESET_ID
+        ? loadBaseRuleset()
+        : props.readOpenRuleset?.(file.id);
     const { blob, fileName } =
       openScore != null
         ? exportRulesetBlob(openScore, file.name)
@@ -358,7 +377,11 @@ async function confirmDelete() {
       </select>
     </label>
 
-    <p v-if="failed || missing" role="alert" class="text-destructive">
+    <p
+      v-if="(failed && selected !== BASE_RULESET_ID) || missing"
+      role="alert"
+      class="text-destructive"
+    >
       {{ t(($) => $.toolbar.interpretation.missing, { ns: 'toolbar' }) }}
     </p>
     <template v-else-if="currentFile">
@@ -379,6 +402,16 @@ async function confirmDelete() {
         }}
       </p>
       <Button
+        v-if="selected === BASE_RULESET_ID"
+        variant="outline"
+        class="min-h-10 whitespace-normal"
+        @click="emit('create', true)"
+      >
+        <PhCopy data-icon="inline-start" />
+        {{ t(($) => $.toolbar.interpretation.copyActive, { ns: 'toolbar' }) }}
+      </Button>
+      <Button
+        v-else
         variant="outline"
         class="min-h-10"
         @click="emit('open', currentFile.id)"
@@ -387,7 +420,12 @@ async function confirmDelete() {
         {{ t(($) => $.toolbar.interpretation.editFile, { ns: 'toolbar' }) }}
       </Button>
       <div class="flex flex-wrap gap-2">
-        <Button variant="outline" class="min-h-10 flex-1" @click="promptRename">
+        <Button
+          v-if="selected !== BASE_RULESET_ID"
+          variant="outline"
+          class="min-h-10 flex-1"
+          @click="promptRename"
+        >
           <PhPencilSimple data-icon="inline-start" />
           {{ t(($) => $.toolbar.library.rename, { ns: 'toolbar' }) }}
         </Button>
@@ -400,6 +438,7 @@ async function confirmDelete() {
           {{ t(($) => $.toolbar.interpretation.export, { ns: 'toolbar' }) }}
         </Button>
         <Button
+          v-if="selected !== BASE_RULESET_ID"
           variant="outline"
           class="min-h-10 text-destructive hover:text-destructive"
           @click="promptDelete"

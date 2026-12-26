@@ -265,6 +265,11 @@ import {
   AudioServiceEventNames,
   AudioState,
 } from '@/services/audio/AudioService';
+import {
+  BASE_RULESET_ID,
+  createNewLibraryScore,
+  loadBaseRuleset,
+} from '@/services/audio/BaseRuleset';
 import type { PlaybackInstrument } from '@/services/audio/Instruments';
 import {
   type InterpretationRule,
@@ -9906,8 +9911,12 @@ async function onLibraryNew(
   copyActive = false,
 ) {
   try {
-    const score = createDefaultScore(!!args.rulesetName);
-    if (linkTo && copyActive) {
+    const copyBase =
+      copyActive && linkTo?.score.interpretationFileId === BASE_RULESET_ID;
+    const score = copyBase
+      ? loadBaseRuleset()
+      : createDefaultScore(!!args.rulesetName);
+    if (linkTo && copyActive && !copyBase) {
       score.staff.elements.unshift(
         ...activeRuleElements(linkTo.score.interpretationRules),
       );
@@ -9996,7 +10005,7 @@ function onFileMenuImportOcr(args: FileMenuImportOcrArgs) {
 
       const workspace = new Workspace();
       workspace.tempFileName = getTempFilename();
-      workspace.score = new Score();
+      workspace.score = createEditorScore();
       workspace.score.staff.elements.unshift(...elements);
       workspace.hasUnsavedChanges = true;
 
@@ -10065,7 +10074,7 @@ async function importPdf(data: Uint8Array, filePath: string) {
     const workspace = new Workspace();
     workspace.tempFileName =
       getFileNameFromPath(filePath).replace(/\.pdf$/i, '') || getTempFilename();
-    workspace.score = new Score();
+    workspace.score = createEditorScore();
     if (result.pageSetup?.melkiteRtl != null) {
       workspace.score.pageSetup.melkiteRtl = result.pageSetup.melkiteRtl;
     }
@@ -11470,8 +11479,12 @@ function createDefaultModeKey(pageSetup: PageSetup) {
   return defaultTemplate;
 }
 
+function createEditorScore() {
+  return isBrowser.value ? createNewLibraryScore() : new Score();
+}
+
 function createDefaultScore(isRuleset = false) {
-  const score = new Score();
+  const score = isRuleset ? new Score() : createEditorScore();
 
   try {
     const pageSetupDefault = localStorage.getItem('pageSetupDefault');

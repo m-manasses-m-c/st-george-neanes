@@ -189,6 +189,7 @@
     "failed": "Ekspor MP4 gagal."
   },
   "interpretation": {
+    "defaultFile": "{{name}} (bawaan)",
     "exported": "Aturan diekspor",
     "exportFailed": "Aturan tidak dapat diekspor.",
     "imported": "Aturan diimpor",
